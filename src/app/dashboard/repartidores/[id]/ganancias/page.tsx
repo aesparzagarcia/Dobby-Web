@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { apiFetch, authHeaders, uploadsUrl } from "@/lib/api";
+import { useAdminAccess } from "@/contexts/AdminAccessContext";
 
 type DeliveryRow = {
   id: string;
@@ -18,6 +19,21 @@ type DeliveryRow = {
   shopId: string | null;
   shopName: string;
   earned: number;
+};
+
+type CashBreakdown = {
+  date: string;
+  openingAmount: number | null;
+  productsSubtotal: number;
+  serviceFeeNet: number;
+  serviceFeeIva: number;
+  deliveryFees: number;
+  customerTotal: number;
+  courierCommission: number;
+  courierPayout: number;
+  inRouteCount: number;
+  inRouteProducts: number;
+  expectedCash: number | null;
 };
 
 type EarningsResponse = {
@@ -37,6 +53,7 @@ type EarningsResponse = {
     totalEarned: number;
     totalOrderValue: number;
   };
+  cash?: CashBreakdown | null;
   week?: {
     week_start: string;
     week_end: string;
@@ -51,11 +68,13 @@ type EarningsResponse = {
   deliveries: DeliveryRow[];
 };
 
-function toDateInputValue(d: Date) {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+function mexicoTodayInput() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Mexico_City",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 }
 
 function formatMoney(n: number) {
@@ -86,11 +105,15 @@ function formatDateLabel(isoDate: string) {
 
 export default function DriverEarningsPage() {
   const params = useParams();
+  const { canWrite } = useAdminAccess();
   const id = typeof params.id === "string" ? params.id : "";
-  const [date, setDate] = useState(() => toDateInputValue(new Date()));
+  const [date, setDate] = useState(() => mexicoTodayInput());
   const [data, setData] = useState<EarningsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [openingInput, setOpeningInput] = useState("");
+  const [savingOpening, setSavingOpening] = useState(false);
+  const [openingError, setOpeningError] = useState<string | null>(null);
 
   const load = useCallback(
     (day: string) => {
@@ -121,7 +144,42 @@ export default function DriverEarningsPage() {
     load(date);
   }, [date, load]);
 
-  const today = toDateInputValue(new Date());
+  useEffect(() => {
+    const amount = data?.cash?.openingAmount;
+    setOpeningInput(amount == null ? "" : String(amount));
+    setOpeningError(null);
+  }, [data]);
+
+  async function saveOpening(e: React.FormEvent) {
+    e.preventDefault();
+    if (!id || !canWrite) return;
+    const amount = Number(openingInput);
+    if (!Number.isFinite(amount) || amount < 0) {
+      setOpeningError("Escribe un fondo de 0 o más.");
+      return;
+    }
+    setSavingOpening(true);
+    setOpeningError(null);
+    try {
+      const res = await apiFetch(`/api/delivery-men/${id}/cash-opening`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify({ date, amount }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(body.error || "No se pudo guardar el fondo");
+      }
+      load(date);
+    } catch (err) {
+      setOpeningError(err instanceof Error ? err.message : "No se pudo guardar el fondo");
+    } finally {
+      setSavingOpening(false);
+    }
+  }
+
+  const today = mexicoTodayInput();
+  const cash = data?.cash;
 
   return (
     <div className="p-6 lg:p-8 max-w-[1200px]">
@@ -195,7 +253,86 @@ export default function DriverEarningsPage() {
         <p className="text-gray-500 mt-6">Cargando historial…</p>
       ) : data ? (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+          {cash ? (
+            <section className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 mb-8">
+              <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
+                <div>
+                  <p className="text-xs uppercase tracking-wide text-gray-400 font-medium">Debe traer</p>
+                  <p className="text-3xl font-bold text-gray-900 mt-1">
+                    {cash.expectedCash == null ? "Sin fondo" : formatMoney(cash.expectedCash)}
+                  </p>
+                  <p className="text-sm text-gray-500 mt-1 max-w-xl">
+                    Fondo + tarifa de uso + IVA + envío. Los productos se pagan en la tienda y el cliente los
+                    reembolsa, así que no se suman otra vez.
+                  </p>
+                </div>
+                <form onSubmit={saveOpening} className="flex flex-col gap-2 min-w-[220px]">
+                  <label className="text-sm text-gray-600" htmlFor="cash-opening">
+                    Fondo del día
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="cash-opening"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="decimal"
+                      value={openingInput}
+                      disabled={!canWrite || savingOpening}
+                      onChange={(e) => setOpeningInput(e.target.value)}
+                      placeholder="0.00"
+                      className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-dobby-500/30 focus:border-dobby-400 disabled:bg-gray-50"
+                    />
+                    {canWrite ? (
+                      <button
+                        type="submit"
+                        disabled={savingOpening}
+                        className="shrink-0 rounded-lg bg-dobby-600 text-white text-sm font-medium px-3 py-2 hover:bg-dobby-700 disabled:opacity-60"
+                      >
+                        {savingOpening ? "Guardando…" : "Guardar"}
+                      </button>
+                    ) : null}
+                  </div>
+                  {openingError ? <p className="text-sm text-red-600">{openingError}</p> : null}
+                </form>
+              </div>
+
+              <div className="mt-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                {(
+                  [
+                    ["Fondo", cash.openingAmount],
+                    ["Productos", cash.productsSubtotal],
+                    ["Tarifa de uso", cash.serviceFeeNet],
+                    ["IVA", cash.serviceFeeIva],
+                    ["Envío", cash.deliveryFees],
+                    ["Total del cliente", cash.customerTotal],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="rounded-lg bg-gray-50 px-3 py-2">
+                    <p className="text-[10px] uppercase tracking-wide text-gray-400 font-medium">{label}</p>
+                    <p className="text-sm font-semibold text-gray-900 mt-0.5">
+                      {value == null ? "—" : formatMoney(value)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              {cash.inRouteCount > 0 ? (
+                <p className="text-sm text-amber-800 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2 mt-4">
+                  {cash.inRouteCount === 1 ? "Hay 1 pedido en camino" : `Hay ${cash.inRouteCount} pedidos en camino`}.
+                  Ya pagó {formatMoney(cash.inRouteProducts)} en productos y el cliente todavía no paga, así que esa
+                  cantidad se resta de lo que debe traer.
+                </p>
+              ) : null}
+
+              <p className="text-xs text-gray-500 mt-4">
+                Del envío, {formatMoney(cash.courierCommission)} es comisión de Dobbi y{" "}
+                {formatMoney(cash.courierPayout)} es la ganancia del repartidor. Esas partes ya están dentro del envío.
+              </p>
+            </section>
+          ) : null}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
               <p className="text-xs uppercase tracking-wide text-gray-400 font-medium">A pagar</p>
               <p className="text-2xl font-bold text-gray-900 mt-1">
@@ -205,6 +342,13 @@ export default function DriverEarningsPage() {
                 Envío {formatMoney(data.summary.totalDeliveryFees ?? data.summary.totalEarned)} menos
                 comisión {formatMoney(data.summary.totalCommission ?? 0)}
               </p>
+            </div>
+            <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+              <p className="text-xs uppercase tracking-wide text-gray-400 font-medium">Comisión</p>
+              <p className="text-2xl font-bold text-gray-900 mt-1">
+                {formatMoney(data.summary.totalCommission ?? 0)}
+              </p>
+              <p className="text-xs text-gray-500 mt-1">Se rebaja del envío y se queda en Dobbi</p>
             </div>
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
               <p className="text-xs uppercase tracking-wide text-gray-400 font-medium">Entregas</p>

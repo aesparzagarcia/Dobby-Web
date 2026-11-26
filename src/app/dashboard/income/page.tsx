@@ -59,9 +59,13 @@ type IncomeData = {
     discountsApplied: number;
     platformCommissions: number;
     courierCommissions?: number;
+    courierCommissionIva?: number;
     deliveryFees: number;
     tipsForCouriers: number;
     netIncome: number;
+    serviceFeeNet?: number;
+    serviceFeeIva?: number;
+    ivaRatePercent?: number;
     commissionRatePercent: number;
   };
   byDay: Record<string, number>;
@@ -103,7 +107,9 @@ function formatRangeLabel(from: string, to: string) {
   const f = new Date(`${from}T12:00:00`);
   const t = new Date(`${to}T12:00:00`);
   const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
-  return `${f.toLocaleDateString("es-MX", opts)} – ${t.toLocaleDateString("es-MX", opts)}`;
+  const fromLabel = f.toLocaleDateString("es-MX", opts);
+  if (from === to) return fromLabel;
+  return `${fromLabel} – ${t.toLocaleDateString("es-MX", opts)}`;
 }
 
 function formatChartDay(iso: string) {
@@ -194,6 +200,288 @@ function IconInfo({ className }: { className?: string }) {
         d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
       />
     </svg>
+  );
+}
+
+function IconLayers({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M12 2l9 4.5-9 4.5L3 6.5 12 2zm0 9l9 4.5-9 4.5-9-4.5L12 11z"
+      />
+    </svg>
+  );
+}
+
+function IconCoins({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
+      />
+    </svg>
+  );
+}
+
+function IconChartBars({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M3 3v18h18M7 16v-5m5 5V8m5 8v-3"
+      />
+    </svg>
+  );
+}
+
+function IconBriefcase({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
+      />
+    </svg>
+  );
+}
+
+function IconBag({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"
+      />
+    </svg>
+  );
+}
+
+function InfoTip({ text }: { text: string }) {
+  return (
+    <span className="inline-flex text-current/50 hover:text-current cursor-help" title={text}>
+      <IconInfo className="w-3.5 h-3.5" />
+    </span>
+  );
+}
+
+function roundCents(n: number) {
+  return Math.round(n * 100) / 100;
+}
+
+function GlobalBreakdownCard({
+  breakdown: b,
+  periodLabel,
+}: {
+  breakdown: IncomeData["breakdown"];
+  periodLabel: string;
+}) {
+  const products = b.ordersSubtotal;
+  const delivery = b.deliveryFees;
+  const serviceFeeGross = b.platformCommissions;
+  const serviceFeeIva = b.serviceFeeIva ?? 0;
+  const serviceFeeNet =
+    b.serviceFeeNet != null && b.serviceFeeNet > 0
+      ? b.serviceFeeNet
+      : Math.max(0, roundCents(serviceFeeGross - serviceFeeIva));
+  const courierCommission = b.courierCommissions ?? 0;
+  const ivaRate = b.ivaRatePercent ?? 16;
+  const feeRate = b.commissionRatePercent;
+  const pagoTiendas = products;
+  const pagoRepartidores = roundCents(Math.max(0, delivery - courierCommission));
+  const totalCobrado = roundCents(products + delivery + serviceFeeGross);
+  const totalAPagar = roundCents(pagoTiendas + pagoRepartidores);
+  const gananciaNeta = roundCents(serviceFeeGross + courierCommission);
+
+  return (
+    <section className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 sm:p-6 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+            <IconLayers className="w-5 h-5" />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold text-gray-900">Desglose global</h2>
+            <p className="text-xs text-gray-500">Totales del período (todas las tiendas).</p>
+          </div>
+        </div>
+        <span className="inline-flex items-center gap-2 self-start rounded-full border border-gray-200 bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-700">
+          <IconCalendar className="w-4 h-4 text-sky-600" />
+          {periodLabel}
+        </span>
+      </div>
+
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl bg-emerald-50 px-4 py-3 mb-4">
+        <div className="min-w-0">
+          <span className="inline-flex items-center gap-2 text-sm font-semibold text-emerald-700">
+            <IconCoins className="w-5 h-5 shrink-0" />
+            Ganancia neta (tu utilidad)
+            <InfoTip text="Lo que se queda Dobbi: service fee cobrado al cliente más la comisión que se retiene del envío. El IVA del service fee se declara en Impuestos." />
+          </span>
+          <p className="text-[11px] text-emerald-800/70 mt-1 sm:ml-7">
+            Service fee {formatMoney(serviceFeeGross)} + comisión del envío{" "}
+            {formatMoney(courierCommission)}
+          </p>
+        </div>
+        <span className="text-lg sm:text-xl font-bold text-emerald-700 tabular-nums shrink-0">
+          {formatMoney(gananciaNeta)}
+        </span>
+      </div>
+
+      <div className="relative grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] gap-4 lg:gap-3 items-stretch mb-5">
+        <div className="rounded-xl bg-violet-50 overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <span className="inline-flex items-center gap-2 text-sm font-semibold text-violet-800">
+              <IconChartBars className="w-4 h-4" />
+              Ingresos
+            </span>
+            <span className="text-base font-bold text-violet-900 tabular-nums">
+              {formatMoney(totalCobrado)}
+            </span>
+          </div>
+          <p className="px-4 text-[11px] text-violet-800/60 -mt-1 mb-2">
+            Lo que pagaron los clientes
+          </p>
+          <ul className="px-4 pb-4 pt-1 space-y-2 text-sm flex-1">
+            <li className="flex items-center justify-between gap-2 text-violet-900/80">
+              <span>Productos (subtotal)</span>
+              <span className="tabular-nums">{formatMoney(products)}</span>
+            </li>
+            {b.discountsApplied > 0 ? (
+              <li className="flex items-center justify-between gap-2 text-violet-900/80">
+                <span>Descuentos aplicados</span>
+                <span className="tabular-nums">−{formatMoney(b.discountsApplied)}</span>
+              </li>
+            ) : null}
+            <li className="flex items-center justify-between gap-2 text-violet-900/80">
+              <span>Tarifas de envío</span>
+              <span className="tabular-nums">{formatMoney(delivery)}</span>
+            </li>
+            <li className="flex items-center justify-between gap-2 text-violet-900/80">
+              <span className="inline-flex items-center gap-1.5">
+                Service fee ({feeRate}%)
+                <InfoTip text="Comisión de Dobbi sobre el subtotal de productos, cobrada al cliente. Incluye IVA." />
+              </span>
+              <span className="tabular-nums">{formatMoney(serviceFeeGross)}</span>
+            </li>
+            {serviceFeeIva > 0 ? (
+              <li className="flex items-center justify-between gap-2 text-[12px] text-violet-900/55 pl-3">
+                <span>
+                  Neto {formatMoney(serviceFeeNet)} · IVA ({ivaRate}%) {formatMoney(serviceFeeIva)}
+                </span>
+              </li>
+            ) : null}
+          </ul>
+        </div>
+
+        <div className="hidden lg:flex items-center justify-center">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-500 text-lg font-semibold">
+            −
+          </span>
+        </div>
+        <div className="flex lg:hidden items-center justify-center -my-1">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500 text-base font-semibold">
+            −
+          </span>
+        </div>
+
+        <div className="rounded-xl bg-sky-50 overflow-hidden flex flex-col">
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
+            <span className="inline-flex items-center gap-2 text-sm font-semibold text-sky-800">
+              <IconBriefcase className="w-4 h-4" />
+              Costos y deducciones
+            </span>
+            <span className="text-base font-bold text-sky-900 tabular-nums">
+              {formatMoney(totalAPagar)}
+            </span>
+          </div>
+          <p className="px-4 text-[11px] text-sky-800/60 -mt-1 mb-2">
+            Lo que se paga a tiendas y repartidores
+          </p>
+          <ul className="px-4 pb-2 pt-1 space-y-2 text-sm flex-1">
+            <li className="flex items-center justify-between gap-2 text-sky-900/80">
+              <span className="inline-flex items-center gap-1.5">
+                Pago a tiendas
+                <InfoTip text="El subtotal de productos se transfiere a las tiendas. El service fee se cobra aparte al cliente, no se descuenta de este pago." />
+              </span>
+              <span className="tabular-nums">{formatMoney(pagoTiendas)}</span>
+            </li>
+            <li className="flex items-center justify-between gap-2 text-sky-900/80">
+              <span className="inline-flex items-center gap-1.5">
+                Pago a repartidores
+                <InfoTip text="Envío cobrado al cliente menos la comisión que se queda Dobbi." />
+              </span>
+              <span className="tabular-nums">{formatMoney(pagoRepartidores)}</span>
+            </li>
+            <li className="flex items-center justify-between gap-2 text-[12px] text-sky-900/55 pl-3">
+              <span>
+                Envío {formatMoney(delivery)} − comisión {formatMoney(courierCommission)}
+              </span>
+            </li>
+          </ul>
+          <div className="mt-auto mx-2 mb-2 rounded-lg bg-sky-100/90 px-3 py-2.5 flex items-center justify-between">
+            <span className="text-sm font-bold text-sky-900">Total a pagar</span>
+            <span className="text-sm font-bold text-sky-900 tabular-nums">
+              {formatMoney(totalAPagar)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+        <span className="inline-flex items-center gap-2 text-sm font-semibold text-violet-700 shrink-0 px-1">
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+            <IconBag className="w-4 h-4" />
+          </span>
+          Resumen
+        </span>
+        <div className="flex-1 grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr_auto_1fr] gap-2 sm:gap-3 items-stretch">
+          <div className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-center">
+            <p className="text-[11px] leading-tight text-gray-500 mb-1">
+              Total cobrado
+              <br />
+              (clientes)
+            </p>
+            <p className="text-base font-bold text-gray-900 tabular-nums">
+              {formatMoney(totalCobrado)}
+            </p>
+          </div>
+          <div className="hidden sm:flex items-center justify-center text-slate-400 text-xl font-semibold">
+            −
+          </div>
+          <div className="rounded-xl border border-sky-100 bg-sky-50/60 px-4 py-3 text-center">
+            <p className="text-[11px] leading-tight text-sky-700/80 mb-1">
+              Total a pagar
+              <br />
+              (tiendas + repartidores)
+            </p>
+            <p className="text-base font-bold text-sky-700 tabular-nums">
+              {formatMoney(totalAPagar)}
+            </p>
+          </div>
+          <div className="hidden sm:flex items-center justify-center text-slate-400 text-xl font-semibold">
+            =
+          </div>
+          <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-center">
+            <p className="text-[11px] leading-tight text-emerald-700/80 mb-1">Ganancia neta</p>
+            <p className="text-base font-bold text-emerald-700 tabular-nums">
+              {formatMoney(gananciaNeta)}
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -494,8 +782,13 @@ export default function IncomePage() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
-            <div className="xl:col-span-2 bg-white rounded-xl border border-gray-100 shadow-sm p-5">
+          <GlobalBreakdownCard
+            breakdown={b}
+            periodLabel={formatRangeLabel(data.period.from, data.period.to)}
+          />
+
+          <div className="grid grid-cols-1 gap-6 mb-6">
+            <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
               <h2 className="text-base font-semibold text-gray-900 mb-1">Ingresos por tienda</h2>
               <p className="text-xs text-gray-500 mb-4">
                 Desglose por tienda: productos, envío, comisión de la app y total cobrado.
@@ -615,62 +908,6 @@ export default function IncomePage() {
                   </table>
                 </div>
               )}
-            </div>
-
-            <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-5">
-              <h2 className="text-base font-semibold text-gray-900 mb-1">Desglose global</h2>
-              <p className="text-xs text-gray-500 mb-4">
-                Totales del período (todas las tiendas).
-              </p>
-              <ul className="space-y-3 text-sm">
-                <li className="flex items-center justify-between gap-2">
-                  <span className="text-gray-600">Productos (subtotal)</span>
-                  <span className="font-medium tabular-nums">{formatMoney(b.ordersSubtotal)}</span>
-                </li>
-                <li className="flex items-center justify-between gap-2">
-                  <span className="text-gray-600">Tarifas de envío</span>
-                  <span className="font-medium text-sky-700 tabular-nums">
-                    {formatMoney(b.deliveryFees)}
-                  </span>
-                </li>
-                <li className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-gray-600">
-                    Service fee ({b.commissionRatePercent}%)
-                    <IconInfo className="w-3.5 h-3.5 text-gray-400" />
-                  </span>
-                  <span className="font-medium text-violet-700 tabular-nums">
-                    {formatMoney(b.platformCommissions)}
-                  </span>
-                </li>
-                <li className="flex items-center justify-between gap-2">
-                  <span className="text-gray-600">Comisión del repartidor</span>
-                  <span className="font-medium text-violet-700 tabular-nums">
-                    {formatMoney(b.courierCommissions ?? 0)}
-                  </span>
-                </li>
-                {b.discountsApplied > 0 ? (
-                  <li className="flex items-center justify-between gap-2">
-                    <span className="text-gray-600">Descuentos aplicados</span>
-                    <span className="font-medium text-red-600 tabular-nums">
-                      −{formatMoney(b.discountsApplied)}
-                    </span>
-                  </li>
-                ) : null}
-                <li className="flex items-center justify-between gap-2 border-t border-gray-100 pt-3">
-                  <span className="text-gray-700 font-medium">Total cobrado (c/ envío)</span>
-                  <span className="font-semibold tabular-nums text-gray-900">
-                    {formatMoney(b.ordersSubtotal + b.deliveryFees + b.platformCommissions)}
-                  </span>
-                </li>
-              </ul>
-              <div className="mt-5 rounded-xl bg-dobby-50 border border-dobby-100 px-4 py-3 flex items-center justify-between">
-                <span className="text-sm font-semibold text-dobby-900">
-                  Utilidad (service fee + comisión)
-                </span>
-                <span className="text-lg font-bold text-dobby-700 tabular-nums">
-                  {formatMoney(b.netIncome)}
-                </span>
-              </div>
             </div>
           </div>
 

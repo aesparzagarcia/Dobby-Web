@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { apiFetch, authHeaders } from "@/lib/api";
+import { apiFetch, authHeaders, uploadsUrl } from "@/lib/api";
 import { ADMIN_ORDERS_CHANGED_EVENT } from "@/contexts/DashboardOrderAlertsContext";
 
 const OrderTrackingMap = dynamic(
@@ -46,13 +46,22 @@ type OrderItem = {
   productName: string | null;
   quantity: number;
   price: number;
+  variantName?: string | null;
+  choicesLabel?: string | null;
+  imageUrl?: string | null;
 };
 
 type Order = {
   id: string;
   status: string;
   total: number;
+  serviceFee?: number;
+  serviceFeeNet?: number;
+  serviceFeeIva?: number;
+  ivaRate?: number;
+  deliveryFee?: number;
   deliveryAddress: string | null;
+  deliveryAddressLabel?: string | null;
   createdAt: string;
   shopId: string | null;
   shop: { id: string; name: string } | null;
@@ -95,13 +104,20 @@ function canOpenTrackingModal(status: string) {
 
 function formatDate(s: string) {
   const d = new Date(s);
-  return d.toLocaleDateString("es-MX", {
+  return d.toLocaleString("es-MX", {
     day: "numeric",
     month: "short",
     year: "numeric",
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
+    hour12: true,
   });
+}
+
+function orderShortCode(id: string) {
+  let n = 0;
+  for (let i = 0; i < id.length; i++) n = (n * 33 + id.charCodeAt(i)) >>> 0;
+  return String(10000 + (n % 90000));
 }
 
 function formatMoney(n: number) {
@@ -116,12 +132,6 @@ function customerName(customer: Order["customer"] | AdminOrderTracking["customer
   if (!customer) return "—";
   const name = [customer.name, customer.lastName].filter(Boolean).join(" ").trim();
   return name || customer.email || "—";
-}
-
-function productsSummary(items: OrderItem[]) {
-  if (items.length === 0) return "—";
-  const text = items.map((i) => `${i.productName ?? "Producto"} x${i.quantity}`).join(", ");
-  return text.length > 72 ? `${text.slice(0, 72)}…` : text;
 }
 
 function toDateInputValue(d: Date) {
@@ -198,6 +208,87 @@ function IconChevron({ className }: { className?: string }) {
   );
 }
 
+function IconBag({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M6 7h12l-1 13H7L6 7z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 7V6a3 3 0 016 0v1" />
+    </svg>
+  );
+}
+
+function IconStore({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 10l1.2-5h13.6L20 10M5 10v9h14v-9" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 19v-5h6v5" />
+    </svg>
+  );
+}
+
+function IconUser({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 12a4 4 0 100-8 4 4 0 000 8zM5 20a7 7 0 0114 0" />
+    </svg>
+  );
+}
+
+function IconTruck({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 7h11v8H3V7zM14 10h4l3 3v2h-7v-5z" />
+      <circle cx="7" cy="17.5" r="1.5" strokeWidth={1.8} />
+      <circle cx="17" cy="17.5" r="1.5" strokeWidth={1.8} />
+    </svg>
+  );
+}
+
+function IconPin({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z" />
+      <circle cx="12" cy="10" r="2.2" strokeWidth={1.8} />
+    </svg>
+  );
+}
+
+function IconBox({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 8l9-4 9 4-9 4-9-4z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 8v8l9 4 9-4V8" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 12v8" />
+    </svg>
+  );
+}
+
+function IconReceipt({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M7 3h10v18l-2-1.5L13 21l-2-1.5L9 21l-2-1.5L5 21V3h2z" />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 8h6M9 12h6" />
+    </svg>
+  );
+}
+
+function IconCheck({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <circle cx="12" cy="12" r="9" strokeWidth={1.8} />
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 12.5l2.5 2.5L16 9.5" />
+    </svg>
+  );
+}
+
+function IconClose({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
+}
+
 function IconDots({ className }: { className?: string }) {
   return (
     <svg className={className} fill="currentColor" viewBox="0 0 24 24" aria-hidden>
@@ -223,6 +314,7 @@ export default function PedidosPage() {
   const [menuPos, setMenuPos] = useState<{ top: number; left: number; openUp: boolean } | null>(
     null
   );
+  const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
   const [trackingOrderId, setTrackingOrderId] = useState<string | null>(null);
   const [tracking, setTracking] = useState<AdminOrderTracking | null>(null);
   const [trackingLoading, setTrackingLoading] = useState(false);
@@ -351,13 +443,15 @@ export default function PedidosPage() {
   }, [trackingOrderId, fetchTracking]);
 
   useEffect(() => {
-    if (!trackingOrderId) return;
+    if (!trackingOrderId && !detailOrderId) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setTrackingOrderId(null);
+      if (e.key !== "Escape") return;
+      if (trackingOrderId) setTrackingOrderId(null);
+      else setDetailOrderId(null);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [trackingOrderId]);
+  }, [trackingOrderId, detailOrderId]);
 
   useEffect(() => {
     if (!openMenuId) return;
@@ -418,6 +512,8 @@ export default function PedidosPage() {
     if (!iso) return "—";
     return formatDate(iso);
   }
+
+  const detailOrder = detailOrderId ? orders.find((o) => o.id === detailOrderId) ?? null : null;
 
   const driverPos =
     tracking?.deliveryMan?.lastLat != null &&
@@ -632,7 +728,7 @@ export default function PedidosPage() {
           <div className="py-16 text-center text-sm text-gray-500">No hay pedidos con estos filtros.</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1100px] text-left">
+            <table className="w-full min-w-[860px] text-left">
               <thead>
                 <tr className="border-b border-gray-200 bg-gray-50/90">
                   {[
@@ -642,8 +738,6 @@ export default function PedidosPage() {
                     "Tienda / Restaurante",
                     "Repartidor",
                     "Cliente",
-                    "Dirección",
-                    "Productos",
                     "",
                   ].map((h) => (
                     <th
@@ -660,7 +754,11 @@ export default function PedidosPage() {
                   const trackable = canOpenTrackingModal(order.status);
                   const dmStatus = order.deliveryMan?.status?.toUpperCase() ?? "";
                   return (
-                    <tr key={order.id} className="hover:bg-dobby-50/30 transition-colors">
+                    <tr
+                      key={order.id}
+                      className="hover:bg-dobby-50/30 transition-colors cursor-pointer"
+                      onClick={() => setDetailOrderId(order.id)}
+                    >
                       <td className="px-4 py-3.5 text-sm text-gray-700 whitespace-nowrap">
                         {formatDate(order.createdAt)}
                       </td>
@@ -668,7 +766,10 @@ export default function PedidosPage() {
                         {trackable ? (
                           <button
                             type="button"
-                            onClick={() => setTrackingOrderId(order.id)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setTrackingOrderId(order.id);
+                            }}
                             title="Ver mapa: repartidor, restaurante y cliente"
                             className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset cursor-pointer transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-dobby-500/50 ${
                               STATUS_COLORS[order.status] ?? "bg-gray-100 text-gray-700 ring-gray-200"
@@ -721,20 +822,6 @@ export default function PedidosPage() {
                             {order.customer.email}
                           </span>
                         ) : null}
-                      </td>
-                      <td
-                        className="px-4 py-3.5 text-sm text-gray-600 max-w-[200px] line-clamp-2"
-                        title={order.deliveryAddress ?? ""}
-                      >
-                        {order.deliveryAddress ?? "—"}
-                      </td>
-                      <td
-                        className="px-4 py-3.5 text-sm text-gray-600 max-w-[220px]"
-                        title={order.items
-                          .map((i) => `${i.productName ?? "Producto"} x${i.quantity}`)
-                          .join(", ")}
-                      >
-                        {productsSummary(order.items)}
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         <button
@@ -844,6 +931,225 @@ export default function PedidosPage() {
           </div>
         ) : null}
       </div>
+
+      {detailOrder ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="order-detail-title"
+          onClick={() => setDetailOrderId(null)}
+        >
+          <div
+            className="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-start justify-between gap-4 px-6 pt-6 pb-4 bg-white">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-12 h-12 rounded-2xl bg-violet-50 text-violet-500 flex items-center justify-center shrink-0">
+                  <IconBag className="w-6 h-6" />
+                </span>
+                <div className="min-w-0">
+                  <h2 id="order-detail-title" className="text-xl font-bold text-gray-900 truncate">
+                    Pedido #{orderShortCode(detailOrder.id)}
+                  </h2>
+                  <p className="text-sm text-gray-400 mt-0.5">{formatDate(detailOrder.createdAt)}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailOrderId(null)}
+                className="w-9 h-9 rounded-full text-gray-400 hover:bg-gray-100 hover:text-gray-700 flex items-center justify-center shrink-0"
+                aria-label="Cerrar"
+              >
+                <IconClose className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="px-6 pb-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold ${
+                    detailOrder.status === "DELIVERED"
+                      ? "bg-emerald-50 text-emerald-600"
+                      : detailOrder.status === "CANCELLED"
+                        ? "bg-gray-100 text-gray-600"
+                        : "bg-sky-50 text-sky-700"
+                  }`}
+                >
+                  {detailOrder.status === "DELIVERED" ? <IconCheck className="w-4 h-4" /> : null}
+                  {STATUS_LABELS[detailOrder.status] ?? detailOrder.status}
+                </span>
+                <div className="rounded-2xl bg-emerald-50 px-4 py-2.5 text-right min-w-[180px]">
+                  <p className="text-xs text-emerald-700/80">Total del pedido</p>
+                  <p className="text-2xl font-bold text-gray-900 leading-tight">
+                    {formatMoney(detailOrder.total)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div className="rounded-2xl border border-gray-100 px-4 py-3.5 flex items-center gap-3">
+                  <span className="w-11 h-11 rounded-xl bg-sky-50 text-sky-500 flex items-center justify-center shrink-0">
+                    <IconStore className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs text-gray-400">Tienda</p>
+                    <p className="text-sm font-bold text-gray-900 truncate">{detailOrder.shop?.name ?? "—"}</p>
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-gray-100 px-4 py-3.5 flex items-center gap-3">
+                  <span className="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-400 flex items-center justify-center shrink-0">
+                    <IconUser className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs text-gray-400">Cliente</p>
+                    <p className="text-sm font-bold text-gray-900 truncate">{customerName(detailOrder.customer)}</p>
+                    {detailOrder.customer?.email ? (
+                      <p className="text-xs text-gray-400 truncate">{detailOrder.customer.email}</p>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-gray-100 px-4 py-3.5 flex items-center gap-3">
+                  <span className="w-11 h-11 rounded-xl bg-orange-50 text-orange-400 flex items-center justify-center shrink-0">
+                    <IconTruck className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs text-gray-400">Repartidor</p>
+                    <p className="text-sm font-bold text-gray-900 truncate">
+                      {detailOrder.deliveryMan
+                        ? detailOrder.deliveryMan.name || detailOrder.deliveryMan.user?.email || "—"
+                        : "Sin repartidor"}
+                    </p>
+                    {detailOrder.deliveryMan?.status ? (
+                      <span
+                        className={`inline-flex items-center gap-1 mt-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          detailOrder.deliveryMan.status === "ONLINE" ||
+                          detailOrder.deliveryMan.status === "ON_DELIVERY"
+                            ? "bg-emerald-50 text-emerald-600"
+                            : "bg-gray-100 text-gray-500"
+                        }`}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                        {detailOrder.deliveryMan.status}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="rounded-2xl border border-gray-100 px-4 py-3.5 flex items-center gap-3">
+                  <span className="w-11 h-11 rounded-xl bg-violet-50 text-violet-400 flex items-center justify-center shrink-0">
+                    <IconPin className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs text-gray-400">Dirección</p>
+                    {detailOrder.deliveryAddressLabel ? (
+                      <p className="text-sm font-bold text-gray-900 truncate">{detailOrder.deliveryAddressLabel}</p>
+                    ) : null}
+                    <p className="text-xs text-gray-500 line-clamp-2">{detailOrder.deliveryAddress ?? "—"}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <IconBox className="w-4 h-4 text-gray-700" />
+                  <h3 className="text-sm font-bold text-gray-900">
+                    Productos ({detailOrder.items.length})
+                  </h3>
+                </div>
+                {detailOrder.items.length === 0 ? (
+                  <p className="text-sm text-gray-500">Este pedido no tiene productos.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {detailOrder.items.map((item) => {
+                      const line = item.price * item.quantity;
+                      const variant =
+                        item.variantName && item.variantName.trim() && item.variantName !== "Única"
+                          ? item.variantName
+                          : null;
+                      return (
+                        <li
+                          key={item.id}
+                          className="flex items-center gap-3 rounded-2xl border border-gray-100 px-3 py-3"
+                        >
+                          {item.imageUrl ? (
+                            <img
+                              src={uploadsUrl(item.imageUrl)}
+                              alt=""
+                              className="w-14 h-14 rounded-xl object-cover bg-sky-50 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-14 h-14 rounded-xl bg-sky-50 shrink-0" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-bold text-gray-900 truncate">
+                              {item.productName ?? "Producto"}
+                            </p>
+                            {variant ? <p className="text-xs text-gray-500 truncate">{variant}</p> : null}
+                            {item.choicesLabel ? (
+                              <p className="text-xs text-gray-500 truncate">{item.choicesLabel}</p>
+                            ) : null}
+                            <p className="text-xs text-gray-400 mt-0.5">
+                              {item.quantity} × {formatMoney(item.price)}
+                            </p>
+                          </div>
+                          <p className="text-sm font-bold text-gray-900 whitespace-nowrap">
+                            {formatMoney(line)}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              <div className="rounded-2xl bg-indigo-50/70 px-4 py-3">
+                <div className="flex items-start gap-3">
+                  <span className="w-9 h-9 rounded-xl bg-white text-indigo-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <IconReceipt className="w-4 h-4" />
+                  </span>
+                  <div className="flex-1 min-w-0 text-sm">
+                    <div className="flex justify-between gap-3 text-gray-600 py-1">
+                      <span>Tarifa de uso</span>
+                      <span>{formatMoney(detailOrder.serviceFeeNet ?? detailOrder.serviceFee ?? 0)}</span>
+                    </div>
+                    <div className="flex justify-between gap-3 text-gray-600 py-1">
+                      <span>
+                        IVA
+                        {detailOrder.ivaRate != null
+                          ? ` (${Math.round(detailOrder.ivaRate * 100)}%)`
+                          : ""}
+                      </span>
+                      <span>{formatMoney(detailOrder.serviceFeeIva ?? 0)}</span>
+                    </div>
+                    <div className="flex justify-between gap-3 text-gray-600 py-1">
+                      <span>Envío</span>
+                      <span>{formatMoney(detailOrder.deliveryFee ?? 0)}</span>
+                    </div>
+                    <div className="flex justify-between gap-3 font-bold text-gray-900 border-t border-indigo-100 mt-1 pt-2">
+                      <span>Total</span>
+                      <span>{formatMoney(detailOrder.total)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {canOpenTrackingModal(detailOrder.status) ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDetailOrderId(null);
+                    setTrackingOrderId(detailOrder.id);
+                  }}
+                  className="text-sm font-medium text-indigo-600 hover:text-indigo-700"
+                >
+                  Ver mapa en vivo
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Tracking modal — unchanged logic */}
       {trackingOrderId ? (

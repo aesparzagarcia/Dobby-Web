@@ -28,8 +28,20 @@ type DeliveryMan = {
   rating: number | null;
   ratingCount: number;
   deliverySuccessRate: number | null;
+  cashToday?: {
+    expectedCash: number | null;
+    openingAmount: number | null;
+  } | null;
   user: { id: string; email: string };
 };
+
+function formatMoney(n: number) {
+  return new Intl.NumberFormat("es-MX", {
+    style: "currency",
+    currency: "MXN",
+    minimumFractionDigits: 2,
+  }).format(n);
+}
 
 const PAGE_SIZE = 12;
 
@@ -489,6 +501,12 @@ export default function DeliveryMenPage() {
                   </h2>
                   <p className="text-sm text-gray-500 truncate mt-0.5" title={d.user?.email}>
                     {d.user?.email ?? "—"}
+                  </p>
+                  <p className="text-sm text-gray-600 mt-2">
+                    Debe traer hoy:{" "}
+                    <span className="font-semibold text-gray-900">
+                      {d.cashToday?.expectedCash == null ? "Sin fondo" : formatMoney(d.cashToday.expectedCash)}
+                    </span>
                   </p>
                 </div>
 
