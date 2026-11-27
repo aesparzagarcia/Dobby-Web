@@ -17,7 +17,7 @@ const MAX_PHOTOS = 3;
 const PAGE_SIZE = 8;
 
 type ProductVariant = { id?: string; name: string; price: number };
-type ProductOption = { id?: string; name: string; imageUrl?: string | null };
+type ProductOption = { id?: string; name: string; price?: number; imageUrl?: string | null };
 type ProductOptionGroup = {
   id?: string;
   name: string;
@@ -32,7 +32,7 @@ type ComboGroupForm = {
   minSelect: number;
   maxSelect: number;
   imageUrl: string;
-  options: { name: string; imageUrl: string }[];
+  options: { name: string; imageUrl: string; price: string }[];
 };
 
 type Product = {
@@ -101,32 +101,42 @@ function productVariants(p: Product): ProductVariant[] {
 
 function defaultComboGroups(): ComboGroupForm[] {
   return [
-    { name: "Guiso", minSelect: 1, maxSelect: 1, imageUrl: "", options: [{ name: "", imageUrl: "" }, { name: "", imageUrl: "" }] },
-    { name: "Guarnición", minSelect: 2, maxSelect: 2, imageUrl: "", options: [{ name: "", imageUrl: "" }, { name: "", imageUrl: "" }] },
+    { name: "Guiso", minSelect: 1, maxSelect: 1, imageUrl: "", options: [{ name: "", imageUrl: "", price: "0" }, { name: "", imageUrl: "", price: "0" }] },
+    { name: "Guarnición", minSelect: 2, maxSelect: 2, imageUrl: "", options: [{ name: "", imageUrl: "", price: "0" }, { name: "", imageUrl: "", price: "0" }] },
   ];
 }
 
-function optionGroupsFromForm(groups: ComboGroupForm[]): { name: string; minSelect: number; maxSelect: number; imageUrl: string | null; options: { name: string; imageUrl: string | null }[] }[] | string {
+function optionGroupsFromForm(groups: ComboGroupForm[]): { name: string; minSelect: number; maxSelect: number; imageUrl: string | null; options: { name: string; price: number; imageUrl: string | null }[] }[] | string {
   if (groups.length === 0) return "Agrega al menos un grupo.";
   const names = new Set<string>();
-  const out: { name: string; minSelect: number; maxSelect: number; imageUrl: string | null; options: { name: string; imageUrl: string | null }[] }[] = [];
+  const out: { name: string; minSelect: number; maxSelect: number; imageUrl: string | null; options: { name: string; price: number; imageUrl: string | null }[] }[] = [];
   for (const group of groups) {
     const name = group.name.trim();
-    if (!name) return "Cada grupo del combo necesita un nombre.";
+    if (!name) return "Cada grupo necesita un nombre.";
     const key = name.toLowerCase();
-    if (names.has(key)) return "No repitas el nombre de un grupo del combo.";
+    if (names.has(key)) return "No repitas el nombre de un grupo.";
     names.add(key);
     if (group.minSelect < 1 || group.maxSelect < group.minSelect) {
       return `En "${name}" el máximo debe ser al menos el mínimo.`;
     }
-    const options = group.options
-      .map((option) => ({ name: option.name.trim(), imageUrl: (option.imageUrl ?? "").trim() || null }))
-      .filter((option) => option.name);
+    const options: { name: string; price: number; imageUrl: string | null }[] = [];
     const seen = new Set<string>();
-    for (const option of options) {
-      const optionKey = option.name.toLowerCase();
-      if (seen.has(optionKey)) return `No repitas "${option.name}" en ${name}.`;
+    for (const option of group.options) {
+      const optionName = option.name.trim();
+      if (!optionName) continue;
+      const optionKey = optionName.toLowerCase();
+      if (seen.has(optionKey)) return `No repitas "${optionName}" en ${name}.`;
       seen.add(optionKey);
+      const rawPrice = (option.price ?? "").trim().replace(",", ".");
+      const price = rawPrice === "" ? 0 : Number(rawPrice);
+      if (!Number.isFinite(price) || price < 0) {
+        return `El extra de "${optionName}" no es válido.`;
+      }
+      options.push({
+        name: optionName,
+        price,
+        imageUrl: (option.imageUrl ?? "").trim() || null,
+      });
     }
     if (options.length < group.maxSelect) {
       return `"${name}" pide elegir ${group.maxSelect} y tiene menos opciones.`;
@@ -475,6 +485,7 @@ export default function ProductsPage() {
     saleType: "unique" as SaleType,
     price: "",
     variantRows: [{ name: "", price: "" }] as { name: string; price: string }[],
+    withOptions: false,
     comboGroups: [] as ComboGroupForm[],
     imageUrls: [] as string[],
     hasPromotion: false,
@@ -589,8 +600,11 @@ export default function ProductsPage() {
       );
       return;
     }
-    let optionGroups: { name: string; minSelect: number; maxSelect: number; options: { name: string }[] }[] = [];
-    if (formShopIsRestaurant && form.saleType === "combo") {
+    let optionGroups: { name: string; minSelect: number; maxSelect: number; options: { name: string; price: number }[] }[] = [];
+    const sendGroups =
+      formShopIsRestaurant &&
+      (form.saleType === "combo" || (form.saleType === "variants" && form.withOptions));
+    if (sendGroups) {
       const parsed = optionGroupsFromForm(form.comboGroups ?? []);
       if (typeof parsed === "string") {
         alert(parsed);
@@ -655,9 +669,10 @@ export default function ProductsPage() {
     setEditId(p.id);
     const variants = productVariants(p);
     const loadedGroups = Array.isArray(p.optionGroups) ? p.optionGroups : [];
-    const isCombo = loadedGroups.length > 0;
-    const uniqueOnly =
-      !isCombo && (variants.length === 0 || (variants.length === 1 && isUnicaName(variants[0]?.name)));
+    const multiple = variants.length > 1;
+    const unica = variants.length === 0 || (variants.length === 1 && isUnicaName(variants[0]?.name));
+    const saleType: SaleType = multiple ? "variants" : loadedGroups.length > 0 ? "combo" : unica ? "unique" : "variants";
+    const withOptions = multiple && loadedGroups.length > 0;
     setForm({
       shopId:
         p.shopId ||
@@ -666,21 +681,24 @@ export default function ProductsPage() {
         "",
       name: p.name,
       description: p.description || "",
-      saleType: isCombo ? "combo" : uniqueOnly ? "unique" : "variants",
-      price: isCombo || uniqueOnly
-        ? String(variants[0]?.price ?? p.price)
-        : String(p.price),
+      saleType,
+      withOptions,
+      price: saleType === "variants" ? String(p.price) : String(variants[0]?.price ?? p.price),
       variantRows:
-        uniqueOnly || isCombo
-          ? [{ name: "", price: "" }]
-          : variants.map((v) => ({ name: v.name, price: String(v.price) })),
-      comboGroups: isCombo
+        saleType === "variants"
+          ? variants.map((v) => ({ name: v.name, price: String(v.price) }))
+          : [{ name: "", price: "" }],
+      comboGroups: loadedGroups.length > 0
         ? loadedGroups.map((group) => ({
             name: group.name,
             minSelect: group.minSelect,
             maxSelect: group.maxSelect,
             imageUrl: group.imageUrl ?? "",
-            options: group.options.map((option) => ({ name: option.name, imageUrl: option.imageUrl ?? "" })),
+            options: group.options.map((option) => ({
+              name: option.name,
+              imageUrl: option.imageUrl ?? "",
+              price: String(option.price ?? 0),
+            })),
           }))
         : [],
       imageUrls: Array.isArray(p.imageUrls) ? [...p.imageUrls] : [],
@@ -1125,12 +1143,40 @@ export default function ProductsPage() {
                       >
                         + Agregar presentación
                       </button>
+                      <label className="flex items-center gap-2 text-sm text-gray-700">
+                        <input
+                          type="checkbox"
+                          checked={form.withOptions}
+                          onChange={(e) =>
+                            setForm((f) => ({
+                              ...f,
+                              withOptions: e.target.checked,
+                              comboGroups:
+                                e.target.checked && f.comboGroups.length === 0
+                                  ? [
+                                      {
+                                        name: "",
+                                        minSelect: 1,
+                                        maxSelect: 1,
+                                        imageUrl: "",
+                                        options: [
+                                          { name: "", imageUrl: "", price: "0" },
+                                          { name: "", imageUrl: "", price: "0" },
+                                        ],
+                                      },
+                                    ]
+                                  : f.comboGroups,
+                            }))
+                          }
+                        />
+                        También tiene opciones con extra
+                      </label>
                     </div>
                   )}
-                  {form.saleType === "combo" ? (
+                  {form.saleType === "combo" || (form.saleType === "variants" && form.withOptions) ? (
                     <div className="space-y-3">
                       <p className="text-xs text-gray-500">
-                        El cliente elige dentro de cada grupo. El precio del combo no cambia.
+                        El cliente elige dentro de cada grupo. El extra de cada opción se suma al precio. 0 quiere decir que va incluida.
                       </p>
                       {(form.comboGroups ?? []).map((group, groupIndex) => (
                         <div key={groupIndex} className="rounded-lg border border-gray-200 p-3 space-y-2">
@@ -1289,7 +1335,31 @@ export default function ProductsPage() {
                                   }))
                                 }
                                 className="flex-1 border rounded-lg px-3 py-2 text-sm"
-                                placeholder="Ej. Pollo a la naranja"
+                                placeholder="Ej. Vegetariana"
+                              />
+                              <input
+                                type="number"
+                                min={0}
+                                step="0.01"
+                                value={option.price}
+                                onChange={(e) =>
+                                  setForm((f) => ({
+                                    ...f,
+                                    comboGroups: f.comboGroups.map((g, i) =>
+                                      i === groupIndex
+                                        ? {
+                                            ...g,
+                                            options: g.options.map((row, j) =>
+                                              j === optionIndex ? { ...row, price: e.target.value } : row
+                                            ),
+                                          }
+                                        : g
+                                    ),
+                                  }))
+                                }
+                                className="w-24 border rounded-lg px-2 py-2 text-sm"
+                                placeholder="Extra"
+                                title="Extra que se suma al precio"
                               />
                               <button
                                 type="button"
@@ -1323,7 +1393,7 @@ export default function ProductsPage() {
                               setForm((f) => ({
                                 ...f,
                                 comboGroups: f.comboGroups.map((g, i) =>
-                                  i === groupIndex ? { ...g, options: [...g.options, { name: "", imageUrl: "" }] } : g
+                                  i === groupIndex ? { ...g, options: [...g.options, { name: "", imageUrl: "", price: "0" }] } : g
                                 ),
                               }))
                             }
@@ -1340,7 +1410,7 @@ export default function ProductsPage() {
                             ...f,
                             comboGroups: [
                               ...f.comboGroups,
-                              { name: "", minSelect: 1, maxSelect: 1, imageUrl: "", options: [{ name: "", imageUrl: "" }, { name: "", imageUrl: "" }] },
+                              { name: "", minSelect: 1, maxSelect: 1, imageUrl: "", options: [{ name: "", imageUrl: "", price: "0" }, { name: "", imageUrl: "", price: "0" }] },
                             ],
                           }))
                         }
