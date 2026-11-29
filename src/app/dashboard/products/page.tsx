@@ -116,8 +116,8 @@ function optionGroupsFromForm(groups: ComboGroupForm[]): { name: string; minSele
     const key = name.toLowerCase();
     if (names.has(key)) return "No repitas el nombre de un grupo.";
     names.add(key);
-    if (group.minSelect < 1 || group.maxSelect < group.minSelect) {
-      return `En "${name}" el máximo debe ser al menos el mínimo.`;
+    if (group.minSelect < 0 || group.maxSelect < 1 || group.maxSelect < group.minSelect) {
+      return `En "${name}" el máximo debe ser al menos 1 y no menor que el mínimo.`;
     }
     const options: { name: string; price: number; imageUrl: string | null }[] = [];
     const seen = new Set<string>();
@@ -603,8 +603,7 @@ export default function ProductsPage() {
     let optionGroups: { name: string; minSelect: number; maxSelect: number; options: { name: string; price: number }[] }[] = [];
     const sendGroups =
       formShopIsRestaurant &&
-      (form.saleType === "combo" ||
-        ((form.saleType === "variants" || form.saleType === "unique") && form.withOptions));
+      (form.saleType === "combo" || (form.saleType === "variants" && form.withOptions));
     if (sendGroups) {
       const parsed = optionGroupsFromForm(form.comboGroups ?? []);
       if (typeof parsed === "string") {
@@ -672,16 +671,8 @@ export default function ProductsPage() {
     const loadedGroups = Array.isArray(p.optionGroups) ? p.optionGroups : [];
     const multiple = variants.length > 1;
     const unica = variants.length === 0 || (variants.length === 1 && isUnicaName(variants[0]?.name));
-    const saleType: SaleType = multiple
-      ? "variants"
-      : loadedGroups.length > 0
-        ? unica
-          ? "unique"
-          : "combo"
-        : unica
-          ? "unique"
-          : "variants";
-    const withOptions = loadedGroups.length > 0 && (saleType === "unique" || saleType === "variants");
+    const saleType: SaleType = multiple ? "variants" : loadedGroups.length > 0 ? "combo" : unica ? "unique" : "variants";
+    const withOptions = multiple && loadedGroups.length > 0;
     setForm({
       shopId:
         p.shopId ||
@@ -1084,36 +1075,6 @@ export default function ProductsPage() {
                         placeholder="0.00"
                         required
                       />
-                      {form.saleType === "unique" ? (
-                        <label className="mt-3 flex items-center gap-2 text-sm text-gray-700">
-                          <input
-                            type="checkbox"
-                            checked={form.withOptions}
-                            onChange={(e) =>
-                              setForm((f) => ({
-                                ...f,
-                                withOptions: e.target.checked,
-                                comboGroups:
-                                  e.target.checked && f.comboGroups.length === 0
-                                    ? [
-                                        {
-                                          name: "",
-                                          minSelect: 1,
-                                          maxSelect: 1,
-                                          imageUrl: "",
-                                          options: [
-                                            { name: "", imageUrl: "", price: "0" },
-                                            { name: "", imageUrl: "", price: "0" },
-                                          ],
-                                        },
-                                      ]
-                                    : f.comboGroups,
-                              }))
-                            }
-                          />
-                          También tiene opciones con extra
-                        </label>
-                      ) : null}
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -1212,11 +1173,10 @@ export default function ProductsPage() {
                       </label>
                     </div>
                   )}
-                  {form.saleType === "combo" ||
-                  ((form.saleType === "variants" || form.saleType === "unique") && form.withOptions) ? (
+                  {form.saleType === "combo" || (form.saleType === "variants" && form.withOptions) ? (
                     <div className="space-y-3">
                       <p className="text-xs text-gray-500">
-                        El cliente elige dentro de cada grupo. El extra de cada opción se suma al precio. 0 quiere decir que va incluida.
+                        El cliente elige dentro de cada grupo. El extra de cada opción se suma al precio. Mínimo 0 quiere decir que no es obligatorio. 0 en el precio de la opción quiere decir que va incluida.
                       </p>
                       {(form.comboGroups ?? []).map((group, groupIndex) => (
                         <div key={groupIndex} className="rounded-lg border border-gray-200 p-3 space-y-2">
@@ -1285,11 +1245,11 @@ export default function ProductsPage() {
                               Mínimo
                               <input
                                 type="number"
-                                min={1}
+                                min={0}
                                 max={20}
                                 value={group.minSelect}
                                 onChange={(e) => {
-                                  const minSelect = Math.max(1, Number(e.target.value) || 1);
+                                  const minSelect = Math.max(0, Math.min(20, Number(e.target.value) || 0));
                                   setForm((f) => ({
                                     ...f,
                                     comboGroups: f.comboGroups.map((g, i) =>
@@ -1310,7 +1270,7 @@ export default function ProductsPage() {
                                 max={20}
                                 value={group.maxSelect}
                                 onChange={(e) => {
-                                  const maxSelect = Math.max(group.minSelect, Number(e.target.value) || 1);
+                                  const maxSelect = Math.max(Math.max(group.minSelect, 1), Number(e.target.value) || 1);
                                   setForm((f) => ({
                                     ...f,
                                     comboGroups: f.comboGroups.map((g, i) =>
