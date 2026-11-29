@@ -135,7 +135,7 @@ function optionGroupsFromForm(groups: ComboGroupForm[]): { name: string; minSele
       options.push({
         name: optionName,
         price,
-        imageUrl: (option.imageUrl ?? "").trim() || null,
+        imageUrl: null,
       });
     }
     if (options.length < group.maxSelect) {
@@ -603,7 +603,8 @@ export default function ProductsPage() {
     let optionGroups: { name: string; minSelect: number; maxSelect: number; options: { name: string; price: number }[] }[] = [];
     const sendGroups =
       formShopIsRestaurant &&
-      (form.saleType === "combo" || (form.saleType === "variants" && form.withOptions));
+      (form.saleType === "combo" ||
+        ((form.saleType === "variants" || form.saleType === "unique") && form.withOptions));
     if (sendGroups) {
       const parsed = optionGroupsFromForm(form.comboGroups ?? []);
       if (typeof parsed === "string") {
@@ -671,8 +672,16 @@ export default function ProductsPage() {
     const loadedGroups = Array.isArray(p.optionGroups) ? p.optionGroups : [];
     const multiple = variants.length > 1;
     const unica = variants.length === 0 || (variants.length === 1 && isUnicaName(variants[0]?.name));
-    const saleType: SaleType = multiple ? "variants" : loadedGroups.length > 0 ? "combo" : unica ? "unique" : "variants";
-    const withOptions = multiple && loadedGroups.length > 0;
+    const saleType: SaleType = multiple
+      ? "variants"
+      : loadedGroups.length > 0
+        ? unica
+          ? "unique"
+          : "combo"
+        : unica
+          ? "unique"
+          : "variants";
+    const withOptions = loadedGroups.length > 0 && (saleType === "unique" || saleType === "variants");
     setForm({
       shopId:
         p.shopId ||
@@ -1075,6 +1084,36 @@ export default function ProductsPage() {
                         placeholder="0.00"
                         required
                       />
+                      {form.saleType === "unique" ? (
+                        <label className="mt-3 flex items-center gap-2 text-sm text-gray-700">
+                          <input
+                            type="checkbox"
+                            checked={form.withOptions}
+                            onChange={(e) =>
+                              setForm((f) => ({
+                                ...f,
+                                withOptions: e.target.checked,
+                                comboGroups:
+                                  e.target.checked && f.comboGroups.length === 0
+                                    ? [
+                                        {
+                                          name: "",
+                                          minSelect: 1,
+                                          maxSelect: 1,
+                                          imageUrl: "",
+                                          options: [
+                                            { name: "", imageUrl: "", price: "0" },
+                                            { name: "", imageUrl: "", price: "0" },
+                                          ],
+                                        },
+                                      ]
+                                    : f.comboGroups,
+                              }))
+                            }
+                          />
+                          También tiene opciones con extra
+                        </label>
+                      ) : null}
                     </div>
                   ) : (
                     <div className="space-y-2">
@@ -1173,7 +1212,8 @@ export default function ProductsPage() {
                       </label>
                     </div>
                   )}
-                  {form.saleType === "combo" || (form.saleType === "variants" && form.withOptions) ? (
+                  {form.saleType === "combo" ||
+                  ((form.saleType === "variants" || form.saleType === "unique") && form.withOptions) ? (
                     <div className="space-y-3">
                       <p className="text-xs text-gray-500">
                         El cliente elige dentro de cada grupo. El extra de cada opción se suma al precio. 0 quiere decir que va incluida.
@@ -1284,39 +1324,6 @@ export default function ProductsPage() {
                           </div>
                           {group.options.map((option, optionIndex) => (
                             <div key={optionIndex} className="flex items-center gap-2">
-                              <label className="relative shrink-0 w-11 h-11 rounded-lg border border-gray-200 overflow-hidden bg-gray-50 flex items-center justify-center cursor-pointer" title="Foto de la opción">
-                                {option.imageUrl ? (
-                                  <img src={uploadsUrl(option.imageUrl)} alt="" className="w-full h-full object-cover" />
-                                ) : (
-                                  <span className="text-[10px] text-gray-400">Foto</span>
-                                )}
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  className="absolute inset-0 opacity-0 cursor-pointer"
-                                  disabled={imageUploading}
-                                  onChange={async (e) => {
-                                    const file = e.target.files?.[0];
-                                    e.target.value = "";
-                                    if (!file) return;
-                                    const url = await uploadComboPhoto(file);
-                                    if (!url) return;
-                                    setForm((f) => ({
-                                      ...f,
-                                      comboGroups: f.comboGroups.map((g, i) =>
-                                        i === groupIndex
-                                          ? {
-                                              ...g,
-                                              options: g.options.map((row, j) =>
-                                                j === optionIndex ? { ...row, imageUrl: url } : row
-                                              ),
-                                            }
-                                          : g
-                                      ),
-                                    }));
-                                  }}
-                                />
-                              </label>
                               <input
                                 value={option.name}
                                 onChange={(e) =>
