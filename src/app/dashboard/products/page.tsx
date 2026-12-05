@@ -84,6 +84,10 @@ function isRestaurantShop(shop: { type?: string } | null | undefined) {
   return shop?.type === "RESTAURANT";
 }
 
+function shopAllowsVariants(shop: { type?: string } | null | undefined) {
+  return shop?.type === "RESTAURANT" || shop?.type === "SHOP";
+}
+
 const DEFAULT_VARIANT_NAME = "Única";
 
 function isUnicaName(name: string | undefined | null): boolean {
@@ -502,6 +506,7 @@ export default function ProductsPage() {
   const selectedShop = shops.find((s) => s.id === form.shopId);
   const formShopIsCarWash = isCarWashShop(selectedShop);
   const formShopIsRestaurant = isRestaurantShop(selectedShop);
+  const formShopAllowsVariants = shopAllowsVariants(selectedShop);
 
   function applyShopToForm(shopId: string) {
     const shop = shops.find((s) => s.id === shopId);
@@ -514,6 +519,7 @@ export default function ProductsPage() {
         ? {
             category: categoryForShop(shop),
             saleType: "unique" as SaleType,
+            withOptions: false,
             variantRows: [{ name: "", price: "" }],
             comboGroups: [],
           }
@@ -591,8 +597,8 @@ export default function ProductsPage() {
     const resolvedCategory = formShopIsCarWash
       ? CAR_WASH_PRODUCT_CATEGORY
       : form.category;
-    const variants = formShopIsRestaurant ? variantsFromForm(form) : [];
-    if (formShopIsRestaurant && variants.length === 0) {
+    const variants = formShopAllowsVariants ? variantsFromForm(form) : [];
+    if (formShopAllowsVariants && variants.length === 0) {
       alert(
         form.saleType === "variants"
           ? "Agrega al menos una presentación con nombre y precio."
@@ -616,11 +622,11 @@ export default function ProductsPage() {
       alert("Selecciona una tienda.");
       return;
     }
-    if (!formShopIsRestaurant && (form.price === "" || Number.isNaN(Number(form.price)))) {
+    if (!formShopAllowsVariants && (form.price === "" || Number.isNaN(Number(form.price)))) {
       alert("El precio es obligatorio.");
       return;
     }
-    const pricePayload = formShopIsRestaurant
+    const pricePayload = formShopAllowsVariants
       ? { variants, optionGroups }
       : { price: form.price ? Number(form.price) : undefined, variants: [], optionGroups: [] };
     const body = {
@@ -671,8 +677,12 @@ export default function ProductsPage() {
     const loadedGroups = Array.isArray(p.optionGroups) ? p.optionGroups : [];
     const multiple = variants.length > 1;
     const unica = variants.length === 0 || (variants.length === 1 && isUnicaName(variants[0]?.name));
-    const saleType: SaleType = multiple ? "variants" : loadedGroups.length > 0 ? "combo" : unica ? "unique" : "variants";
-    const withOptions = multiple && loadedGroups.length > 0;
+    const allowsCombo = p.shop?.type === "RESTAURANT";
+    let saleType: SaleType = multiple ? "variants" : loadedGroups.length > 0 ? "combo" : unica ? "unique" : "variants";
+    if (!allowsCombo && saleType === "combo") {
+      saleType = multiple ? "variants" : "unique";
+    }
+    const withOptions = allowsCombo && multiple && loadedGroups.length > 0;
     setForm({
       shopId:
         p.shopId ||
@@ -1009,12 +1019,14 @@ export default function ProductsPage() {
                   required
                 />
               </div>
-              {formShopIsRestaurant ? (
+              {formShopAllowsVariants ? (
                 <div className="space-y-3">
                   <div>
                     <p className="text-sm text-gray-600">Precio y presentaciones</p>
                     <p className="text-xs text-gray-500 mt-0.5">
-                      Precio único, varias presentaciones, o un combo con grupos para elegir.
+                      {formShopIsRestaurant
+                        ? "Precio único, varias presentaciones, o un combo con grupos para elegir."
+                        : "Precio único o varias presentaciones."}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-4">
                       <label className="inline-flex items-center gap-2 text-sm text-gray-700">
@@ -1042,24 +1054,26 @@ export default function ProductsPage() {
                         />
                         Variantes
                       </label>
-                      <label className="inline-flex items-center gap-2 text-sm text-gray-700">
-                        <input
-                          type="radio"
-                          name="saleType"
-                          checked={form.saleType === "combo"}
-                          onChange={() =>
-                            setForm((f) => ({
-                              ...f,
-                              saleType: "combo",
-                              comboGroups:
-                                f.comboGroups && f.comboGroups.length > 0
-                                  ? f.comboGroups
-                                  : defaultComboGroups(),
-                            }))
-                          }
-                        />
-                        Combo
-                      </label>
+                      {formShopIsRestaurant ? (
+                        <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+                          <input
+                            type="radio"
+                            name="saleType"
+                            checked={form.saleType === "combo"}
+                            onChange={() =>
+                              setForm((f) => ({
+                                ...f,
+                                saleType: "combo",
+                                comboGroups:
+                                  f.comboGroups && f.comboGroups.length > 0
+                                    ? f.comboGroups
+                                    : defaultComboGroups(),
+                              }))
+                            }
+                          />
+                          Combo
+                        </label>
+                      ) : null}
                     </div>
                   </div>
                   {form.saleType === "unique" || form.saleType === "combo" ? (
@@ -1143,37 +1157,39 @@ export default function ProductsPage() {
                       >
                         + Agregar presentación
                       </button>
-                      <label className="flex items-center gap-2 text-sm text-gray-700">
-                        <input
-                          type="checkbox"
-                          checked={form.withOptions}
-                          onChange={(e) =>
-                            setForm((f) => ({
-                              ...f,
-                              withOptions: e.target.checked,
-                              comboGroups:
-                                e.target.checked && f.comboGroups.length === 0
-                                  ? [
-                                      {
-                                        name: "",
-                                        minSelect: 1,
-                                        maxSelect: 1,
-                                        imageUrl: "",
-                                        options: [
-                                          { name: "", imageUrl: "", price: "0" },
-                                          { name: "", imageUrl: "", price: "0" },
-                                        ],
-                                      },
-                                    ]
-                                  : f.comboGroups,
-                            }))
-                          }
-                        />
-                        También tiene opciones con extra
-                      </label>
+                      {formShopIsRestaurant ? (
+                        <label className="flex items-center gap-2 text-sm text-gray-700">
+                          <input
+                            type="checkbox"
+                            checked={form.withOptions}
+                            onChange={(e) =>
+                              setForm((f) => ({
+                                ...f,
+                                withOptions: e.target.checked,
+                                comboGroups:
+                                  e.target.checked && f.comboGroups.length === 0
+                                    ? [
+                                        {
+                                          name: "",
+                                          minSelect: 1,
+                                          maxSelect: 1,
+                                          imageUrl: "",
+                                          options: [
+                                            { name: "", imageUrl: "", price: "0" },
+                                            { name: "", imageUrl: "", price: "0" },
+                                          ],
+                                        },
+                                      ]
+                                    : f.comboGroups,
+                              }))
+                            }
+                          />
+                          También tiene opciones con extra
+                        </label>
+                      ) : null}
                     </div>
                   )}
-                  {form.saleType === "combo" || (form.saleType === "variants" && form.withOptions) ? (
+                  {formShopIsRestaurant && (form.saleType === "combo" || (form.saleType === "variants" && form.withOptions)) ? (
                     <div className="space-y-3">
                       <p className="text-xs text-gray-500">
                         El cliente elige dentro de cada grupo. El extra de cada opción se suma al precio. Mínimo 0 quiere decir que no es obligatorio. 0 en el precio de la opción quiere decir que va incluida.
