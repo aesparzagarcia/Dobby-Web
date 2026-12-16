@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch, authHeaders, uploadsUrl } from "@/lib/api";
 import { ADMIN_ORDERS_CHANGED_EVENT } from "@/contexts/DashboardOrderAlertsContext";
+import { orderShortCode } from "@/lib/orderShortCode";
 
 const OrderTrackingMap = dynamic(
   () => import("@/components/OrderTrackingMap").then((m) => m.OrderTrackingMap),
@@ -112,12 +113,6 @@ function formatDate(s: string) {
     minute: "2-digit",
     hour12: true,
   });
-}
-
-function orderShortCode(id: string) {
-  let n = 0;
-  for (let i = 0; i < id.length; i++) n = (n * 33 + id.charCodeAt(i)) >>> 0;
-  return String(10000 + (n % 90000));
 }
 
 function formatMoney(n: number) {

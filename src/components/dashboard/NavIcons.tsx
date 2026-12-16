@@ -105,6 +105,14 @@ export function IconStats({ className = NAV_ICON }: { className?: string }) {
   );
 }
 
+export function IconDiagnostics({ className = NAV_ICON }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 12h4l3-8 4 16 3-8h4" />
+    </svg>
+  );
+}
+
 export function IconNotifications({ className = NAV_ICON }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>

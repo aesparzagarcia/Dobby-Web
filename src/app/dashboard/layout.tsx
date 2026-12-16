@@ -9,6 +9,7 @@ import {
   IconClients,
   IconClose,
   IconDashboard,
+  IconDiagnostics,
   IconDrivers,
   IconDobbyLogo,
   IconIncome,
@@ -37,6 +38,7 @@ import { isOwnerOnlyAdminPath } from "@/lib/adminAccess";
 
 const nav = [
   { href: "/dashboard", label: "Resumen", icon: IconDashboard, badgeKey: null as string | null, ownerOnly: false },
+  { href: "/dashboard/diagnostico", label: "Diagnóstico", icon: IconDiagnostics, badgeKey: null, ownerOnly: false },
   { href: "/dashboard/income", label: "Ingresos", icon: IconIncome, badgeKey: null, ownerOnly: true },
   { href: "/dashboard/impuestos", label: "Impuestos", icon: IconTaxes, badgeKey: null, ownerOnly: true },
   { href: "/dashboard/pedidos", label: "Pedidos", icon: IconOrders, badgeKey: "orders" as const, ownerOnly: false },
