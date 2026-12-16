@@ -157,7 +157,7 @@ async function proxy(req: NextRequest, path: string[] | undefined): Promise<Next
   }
 }
 
-type RouteCtx = { params: { path: string[] } | Promise<{ path: string[] }> };
+type RouteCtx = { params: Promise<{ path: string[] }> };
 
 async function pathFrom(ctx: RouteCtx): Promise<string[]> {
   const params = await ctx.params;
