@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch, authHeaders, authHeadersForUpload, uploadsUrl } from "@/lib/api";
 import { ProductCoverImage } from "@/components/ProductCoverImage";
 import { WriteOnly } from "@/components/dashboard/WriteOnly";
+import Pagination from "@/components/dashboard/Pagination";
 import { useAdminAccess } from "@/contexts/AdminAccessContext";
 import {
   CAR_WASH_PRODUCT_CATEGORY,
@@ -952,33 +953,14 @@ export default function ProductsPage() {
             ))}
           </div>
 
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-2 mt-8">
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setPage(n)}
-                  className={`min-w-[2.25rem] h-9 px-2 rounded-lg text-sm font-medium transition ${
-                    page === n
-                      ? "bg-dobby-600 text-white"
-                      : "bg-white border border-gray-200 text-gray-600 hover:border-dobby-300"
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="h-9 px-3 rounded-lg border border-gray-200 bg-white text-gray-600 hover:border-dobby-300 disabled:opacity-40"
-                aria-label="Página siguiente"
-              >
-                →
-              </button>
-            </div>
-          )}
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            onChange={setPage}
+            totalItems={filteredProducts.length}
+            pageSize={PAGE_SIZE}
+            itemLabel="productos"
+          />
         </>
       )}
 

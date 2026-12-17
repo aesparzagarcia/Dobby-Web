@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { pageItems } from "@/components/dashboard/Pagination";
 import { apiFetch, authHeaders, uploadsUrl } from "@/lib/api";
 import { WriteOnly } from "@/components/dashboard/WriteOnly";
 import { useAdminAccess } from "@/contexts/AdminAccessContext";
@@ -694,7 +695,12 @@ export default function AnunciosPage() {
             >
               ‹
             </button>
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
+            {pageItems(currentPage, totalPages).map((n, i) =>
+              n === "gap" ? (
+                <span key={`gap-${i}`} className="w-9 text-center text-gray-400 select-none">
+                  …
+                </span>
+              ) : (
               <button
                 key={n}
                 type="button"
@@ -707,7 +713,8 @@ export default function AnunciosPage() {
               >
                 {n}
               </button>
-            ))}
+              ),
+            )}
             <button
               type="button"
               disabled={currentPage >= totalPages}
