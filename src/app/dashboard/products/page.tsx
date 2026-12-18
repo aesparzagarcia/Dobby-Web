@@ -287,14 +287,14 @@ function ProductCard({
 
   const imageBlock = (
     <div
-      className={`relative bg-dobby-pure-fog overflow-hidden shrink-0 ${
+      className={`relative bg-white overflow-hidden shrink-0 ${
         viewMode === "grid" ? "aspect-[4/3] w-full" : "w-28 h-28 rounded-xl"
       }`}
     >
       <ProductCoverImage
         imageUrl={Array.isArray(p.imageUrls) ? p.imageUrls[0] : null}
         alt={p.name}
-        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+        className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-300"
       />
       {p.hasPromotion && p.discount > 0 && (
         <span className="absolute top-3 left-3 rounded-full bg-dobby-pure-onyx px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
