@@ -294,7 +294,7 @@ function ProductCard({
       <ProductCoverImage
         imageUrl={Array.isArray(p.imageUrls) ? p.imageUrls[0] : null}
         alt={p.name}
-        className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-300"
+        aspect={viewMode === "grid" ? 4 / 3 : 1}
       />
       {p.hasPromotion && p.discount > 0 && (
         <span className="absolute top-3 left-3 rounded-full bg-dobby-pure-onyx px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm">
