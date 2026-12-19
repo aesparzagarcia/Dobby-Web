@@ -6,8 +6,6 @@ import { apiFetch, authHeaders, authHeadersForUpload, uploadsUrl } from "@/lib/a
 import { WriteOnly } from "@/components/dashboard/WriteOnly";
 import { useAdminAccess } from "@/contexts/AdminAccessContext";
 
-type DeliveryStatus = "OFFLINE" | "ONLINE" | "ON_DELIVERY";
-
 type DeliveryMan = {
   id: string;
   name: string;
@@ -22,6 +20,8 @@ type DeliveryMan = {
   referencePhone: string | null;
   referenceAddress: string | null;
   status: string;
+  /** Con valor: el admin lo desconectó y no puede conectarse desde DobbyGo. */
+  adminDisconnectedAt: string | null;
   lastSeenAt: string | null;
   createdAt: string;
   totalDeliveries: number;
@@ -58,7 +58,6 @@ const defaultForm = {
   referenceName: "",
   referencePhone: "",
   referenceAddress: "",
-  status: "OFFLINE" as DeliveryStatus,
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -66,6 +65,8 @@ const STATUS_LABELS: Record<string, string> = {
   ONLINE: "En línea",
   ON_DELIVERY: "En reparto",
 };
+
+const ADMIN_DISCONNECTED_FILTER = "ADMIN_DISCONNECTED";
 
 const STATUS_BADGE: Record<string, string> = {
   OFFLINE: "bg-gray-800/75 text-white",
@@ -93,6 +94,7 @@ export default function DeliveryMenPage() {
   const [sortBy, setSortBy] = useState<"recent" | "name" | "deliveries" | "rating">("recent");
   const [page, setPage] = useState(1);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
+  const [connectionUpdatingId, setConnectionUpdatingId] = useState<string | null>(null);
   const [profilePhotoUploading, setProfilePhotoUploading] = useState(false);
   const [idFrontUploading, setIdFrontUploading] = useState(false);
   const [idBackUploading, setIdBackUploading] = useState(false);
@@ -141,7 +143,9 @@ export default function DeliveryMenPage() {
           d.address?.toLowerCase().includes(q)
       );
     }
-    if (statusFilter) {
+    if (statusFilter === ADMIN_DISCONNECTED_FILTER) {
+      items = items.filter((d) => d.adminDisconnectedAt != null);
+    } else if (statusFilter) {
       items = items.filter((d) => d.status === statusFilter);
     }
     items.sort((a, b) => {
@@ -174,8 +178,6 @@ export default function DeliveryMenPage() {
       referenceName: d.referenceName || "",
       referencePhone: d.referencePhone || "",
       referenceAddress: d.referenceAddress || "",
-      status:
-        d.status === "ONLINE" || d.status === "ON_DELIVERY" ? d.status : "OFFLINE",
     });
     setModal("edit");
     setMenuOpenId(null);
@@ -184,7 +186,7 @@ export default function DeliveryMenPage() {
   function openCreate() {
     setModal("create");
     setEditId(null);
-    setForm({ ...defaultForm, status: "OFFLINE" });
+    setForm(defaultForm);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -205,7 +207,6 @@ export default function DeliveryMenPage() {
           referenceName: form.referenceName || undefined,
           referencePhone: form.referencePhone || undefined,
           referenceAddress: form.referenceAddress || undefined,
-          status: form.status,
         }),
       });
       if (!res.ok) {
@@ -242,6 +243,42 @@ export default function DeliveryMenPage() {
     setEditId(null);
     setForm(defaultForm);
     load();
+  }
+
+  async function setConnection(d: DeliveryMan, connected: boolean) {
+    const name = d.name || "este repartidor";
+    if (
+      !connected &&
+      !window.confirm(
+        `¿Desconectar a ${name}? No podrá conectarse ni tomar pedidos hasta que lo vuelvas a conectar. Si lleva un pedido en curso, podrá terminarlo.`
+      )
+    ) {
+      return;
+    }
+    setConnectionUpdatingId(d.id);
+    try {
+      const res = await apiFetch(`/api/delivery-men/${d.id}/connection`, {
+        method: "PATCH",
+        headers: authHeaders(),
+        body: JSON.stringify({ connected }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "No se pudo cambiar la conexión");
+        return;
+      }
+      setList((prev) =>
+        prev.map((x) =>
+          x.id === d.id
+            ? { ...x, status: data.status, adminDisconnectedAt: data.adminDisconnectedAt }
+            : x
+        )
+      );
+    } catch {
+      alert("No se pudo cambiar la conexión");
+    } finally {
+      setConnectionUpdatingId(null);
+    }
   }
 
   async function handleProfilePhotoUpload(file: File) {
@@ -344,9 +381,15 @@ export default function DeliveryMenPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Repartidores</h1>
           <p className="text-sm text-gray-500 mt-1 max-w-xl">
-            Lista de personal de reparto. Haz clic en una tarjeta para editar. El estado se puede cambiar al editar.
+            Lista de personal de reparto. Haz clic en una tarjeta para editar. Si desconectas a un repartidor, no podrá conectarse desde DobbyGo hasta que lo vuelvas a conectar.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
+            <Link
+              href="/dashboard/repartidores/ubicaciones"
+              className="text-sm font-medium text-dobby-600 hover:text-dobby-700 px-3 py-1.5 rounded-lg hover:bg-dobby-50 border border-dobby-100"
+            >
+              Ubicar repartidores
+            </Link>
             <Link
               href="/dashboard/repartidores/cobertura"
               className="text-sm font-medium text-dobby-600 hover:text-dobby-700 px-3 py-1.5 rounded-lg hover:bg-dobby-50 border border-dobby-100"
@@ -405,6 +448,7 @@ export default function DeliveryMenPage() {
               <option value="ONLINE">En línea</option>
               <option value="OFFLINE">Desconectado</option>
               <option value="ON_DELIVERY">En reparto</option>
+              <option value={ADMIN_DISCONNECTED_FILTER}>Desconectado por el admin</option>
             </select>
           </label>
           <label className="flex items-center gap-2 text-sm text-gray-600">
@@ -508,6 +552,13 @@ export default function DeliveryMenPage() {
                       {d.cashToday?.expectedCash == null ? "Sin fondo" : formatMoney(d.cashToday.expectedCash)}
                     </span>
                   </p>
+                  {d.adminDisconnectedAt && (
+                    <p className="text-sm font-medium text-red-600 mt-2">
+                      {d.status === "OFFLINE"
+                        ? "Desconectado por el admin"
+                        : "Se desconectará al terminar su pedido"}
+                    </p>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-3 border-t border-gray-100 mx-4 py-3 gap-2 text-center">
@@ -535,6 +586,27 @@ export default function DeliveryMenPage() {
                     </p>
                   </div>
                 </div>
+
+                <WriteOnly>
+                  <div className="px-4 pb-4">
+                    <button
+                      type="button"
+                      disabled={connectionUpdatingId === d.id}
+                      onClick={() => setConnection(d, d.adminDisconnectedAt != null)}
+                      className={`w-full rounded-lg border py-2 text-sm font-medium transition-colors disabled:opacity-50 ${
+                        d.adminDisconnectedAt
+                          ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                          : "border-red-200 text-red-600 hover:bg-red-50"
+                      }`}
+                    >
+                      {connectionUpdatingId === d.id
+                        ? "Guardando…"
+                        : d.adminDisconnectedAt
+                          ? "Volver a conectar"
+                          : "Desconectar"}
+                    </button>
+                  </div>
+                </WriteOnly>
 
                 <div className="grid grid-cols-2 border-t border-gray-100">
                   <Link
@@ -712,20 +784,6 @@ export default function DeliveryMenPage() {
                       className="w-full border border-gray-200 rounded-lg px-3 py-2 bg-gray-50 text-gray-600"
                     />
                     <p className="text-xs text-gray-500 mt-0.5">El correo no se puede cambiar.</p>
-                  </div>
-                  <div>
-                    <label className="block text-sm text-gray-600 mb-1">Estado</label>
-                    <select
-                      value={form.status}
-                      onChange={(e) =>
-                        setForm((f) => ({ ...f, status: e.target.value as DeliveryStatus }))
-                      }
-                      className="w-full border border-gray-200 rounded-lg px-3 py-2 focus:ring-2 focus:ring-dobby-500/30 outline-none"
-                    >
-                      <option value="OFFLINE">Desconectado</option>
-                      <option value="ONLINE">En línea</option>
-                      <option value="ON_DELIVERY">En reparto</option>
-                    </select>
                   </div>
                 </>
               )}
