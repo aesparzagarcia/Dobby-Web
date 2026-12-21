@@ -20,7 +20,7 @@ type DeliveryMan = {
   referencePhone: string | null;
   referenceAddress: string | null;
   status: string;
-  /** Con valor: el admin lo desconectó y no puede conectarse desde DobbyGo. */
+  /** Con valor: el admin lo suspendió y no puede conectarse desde DobbyGo. */
   adminDisconnectedAt: string | null;
   lastSeenAt: string | null;
   createdAt: string;
@@ -68,17 +68,189 @@ const STATUS_LABELS: Record<string, string> = {
 
 const ADMIN_DISCONNECTED_FILTER = "ADMIN_DISCONNECTED";
 
-const STATUS_BADGE: Record<string, string> = {
-  OFFLINE: "bg-gray-800/75 text-white",
-  ONLINE: "bg-emerald-500/95 text-white",
-  ON_DELIVERY: "bg-amber-500/95 text-white",
+const STATUS_PILL: Record<string, { pill: string; dot: string }> = {
+  OFFLINE: { pill: "bg-gray-100 text-gray-600", dot: "bg-gray-400" },
+  ONLINE: { pill: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" },
+  ON_DELIVERY: { pill: "bg-amber-50 text-amber-800", dot: "bg-amber-500" },
 };
+
+const SUSPENDED_PILL = { pill: "bg-red-50 text-red-700", dot: "bg-red-500" };
+
+function formatLastSeen(iso: string | null): string {
+  if (!iso) return "Nunca se ha conectado";
+  const minutes = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
+  if (minutes < 1) return "Visto hace un momento";
+  if (minutes < 60) return `Visto hace ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Visto hace ${hours} h`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `Visto hace ${days} ${days === 1 ? "día" : "días"}`;
+  return `Visto el ${new Date(iso).toLocaleDateString("es-MX", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "America/Mexico_City",
+  })}`;
+}
+
+function initials(name: string): string {
+  const letters = name.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0));
+  return letters.join("").toUpperCase() || "?";
+}
 
 function StarIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
       <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
     </svg>
+  );
+}
+
+function DeliveryManCard({
+  driver: d,
+  canWrite,
+  updating,
+  onEdit,
+  onToggleConnection,
+}: {
+  driver: DeliveryMan;
+  canWrite: boolean;
+  updating: boolean;
+  onEdit: () => void;
+  onToggleConnection: () => void;
+}) {
+  const suspended = d.adminDisconnectedAt != null;
+  const finishingOrder = suspended && d.status !== "OFFLINE";
+  const pill =
+    suspended && !finishingOrder ? SUSPENDED_PILL : STATUS_PILL[d.status] ?? STATUS_PILL.OFFLINE;
+  const label = suspended && !finishingOrder ? "Suspendido" : STATUS_LABELS[d.status] ?? d.status;
+  const expectedCash = d.cashToday?.expectedCash ?? null;
+  const actionClass =
+    "flex items-center justify-center py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dobby-500/40";
+
+  return (
+    <article className="flex flex-col bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden hover:shadow-md transition-shadow">
+      <div className="flex items-start gap-4 p-4">
+        {d.profilePhotoUrl ? (
+          <img
+            src={uploadsUrl(d.profilePhotoUrl)}
+            alt=""
+            className="w-20 h-20 shrink-0 rounded-full object-cover bg-gray-100"
+          />
+        ) : (
+          <div
+            className="w-20 h-20 shrink-0 rounded-full bg-gray-100 flex items-center justify-center text-xl font-semibold text-gray-500"
+            aria-hidden
+          >
+            {initials(d.name)}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold text-gray-900 leading-snug line-clamp-2" title={d.name}>
+            {d.name || "—"}
+          </h2>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium ${pill.pill}`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${pill.dot}`} aria-hidden />
+              {label}
+            </span>
+            {d.status === "OFFLINE" && (
+              <span className="text-xs text-gray-500">{formatLastSeen(d.lastSeenAt)}</span>
+            )}
+          </div>
+          {d.celphone && (
+            <a
+              href={`tel:${d.celphone.replace(/[^\d+]/g, "")}`}
+              className="mt-2 block w-fit text-sm text-gray-700 hover:underline"
+            >
+              {d.celphone}
+            </a>
+          )}
+          <p
+            className={`text-sm text-gray-500 truncate ${d.celphone ? "mt-0.5" : "mt-2"}`}
+            title={d.user?.email}
+          >
+            {d.user?.email ?? "—"}
+          </p>
+        </div>
+      </div>
+
+      {finishingOrder && (
+        <p className="mx-4 mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          Se suspenderá al terminar su pedido.
+        </p>
+      )}
+
+      <div className="mt-auto">
+        <dl className="grid grid-cols-3 gap-2 border-t border-gray-100 mx-4 py-3 text-center">
+          <div>
+            <dt className="text-xs text-gray-500">Entregados</dt>
+            <dd className="mt-0.5 font-semibold text-gray-900 tabular-nums">{d.totalDeliveries}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-gray-500">Calificación</dt>
+            <dd className="mt-0.5 font-semibold text-gray-900 tabular-nums flex items-center justify-center gap-1">
+              {d.rating != null ? (
+                <>
+                  <StarIcon className="w-4 h-4 text-amber-400" />
+                  {d.rating.toFixed(1)}
+                  <span className="text-xs font-normal text-gray-500">({d.ratingCount})</span>
+                </>
+              ) : (
+                <span className="font-normal text-gray-400">—</span>
+              )}
+            </dd>
+          </div>
+          <div title="Pedidos entregados entre entregados y cancelados">
+            <dt className="text-xs text-gray-500">Completados</dt>
+            <dd className="mt-0.5 font-semibold text-gray-900 tabular-nums">
+              {d.deliverySuccessRate != null ? (
+                `${d.deliverySuccessRate}%`
+              ) : (
+                <span className="font-normal text-gray-400">—</span>
+              )}
+            </dd>
+          </div>
+        </dl>
+
+        <div className="flex items-center justify-between gap-3 border-t border-gray-100 mx-4 py-3 text-sm">
+          <span className="text-gray-500">Debe traer hoy</span>
+          <span
+            className={expectedCash == null ? "text-gray-500" : "font-semibold text-gray-900 tabular-nums"}
+          >
+            {expectedCash == null ? "Sin fondo" : formatMoney(expectedCash)}
+          </span>
+        </div>
+
+        <div
+          className={`grid ${canWrite ? "grid-cols-3" : "grid-cols-2"} divide-x divide-gray-100 border-t border-gray-100`}
+        >
+          <Link
+            href={`/dashboard/repartidores/${d.id}/ganancias`}
+            className={`${actionClass} text-gray-900 hover:bg-gray-50`}
+          >
+            Reporte
+          </Link>
+          <button type="button" onClick={onEdit} className={`${actionClass} text-gray-900 hover:bg-gray-50`}>
+            {canWrite ? "Editar" : "Ver"}
+          </button>
+          <WriteOnly>
+            <button
+              type="button"
+              disabled={updating}
+              onClick={onToggleConnection}
+              className={`${actionClass} disabled:opacity-50 ${
+                suspended ? "text-emerald-700 hover:bg-emerald-50" : "text-red-600 hover:bg-red-50"
+              }`}
+            >
+              {updating ? "Guardando…" : suspended ? "Reactivar" : "Suspender"}
+            </button>
+          </WriteOnly>
+        </div>
+      </div>
+    </article>
   );
 }
 
@@ -93,7 +265,6 @@ export default function DeliveryMenPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [sortBy, setSortBy] = useState<"recent" | "name" | "deliveries" | "rating">("recent");
   const [page, setPage] = useState(1);
-  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const [connectionUpdatingId, setConnectionUpdatingId] = useState<string | null>(null);
   const [profilePhotoUploading, setProfilePhotoUploading] = useState(false);
   const [idFrontUploading, setIdFrontUploading] = useState(false);
@@ -103,7 +274,6 @@ export default function DeliveryMenPage() {
   const idFrontRef = useRef<HTMLInputElement>(null);
   const idBackRef = useRef<HTMLInputElement>(null);
   const addressProofRef = useRef<HTMLInputElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   function load() {
     setLoading(true);
@@ -119,16 +289,6 @@ export default function DeliveryMenPage() {
   useEffect(() => {
     setPage(1);
   }, [search, statusFilter, sortBy]);
-
-  useEffect(() => {
-    function onDocClick(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpenId(null);
-      }
-    }
-    document.addEventListener("click", onDocClick);
-    return () => document.removeEventListener("click", onDocClick);
-  }, []);
 
   const filtered = useMemo(() => {
     let items = [...list];
@@ -180,7 +340,6 @@ export default function DeliveryMenPage() {
       referenceAddress: d.referenceAddress || "",
     });
     setModal("edit");
-    setMenuOpenId(null);
   }
 
   function openCreate() {
@@ -250,7 +409,7 @@ export default function DeliveryMenPage() {
     if (
       !connected &&
       !window.confirm(
-        `¿Desconectar a ${name}? No podrá conectarse ni tomar pedidos hasta que lo vuelvas a conectar. Si lleva un pedido en curso, podrá terminarlo.`
+        `¿Suspender a ${name}? No podrá conectarse ni tomar pedidos hasta que lo reactives. Si lleva un pedido en curso, podrá terminarlo.`
       )
     ) {
       return;
@@ -264,7 +423,7 @@ export default function DeliveryMenPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        alert(data.error || "No se pudo cambiar la conexión");
+        alert(data.error || "No se pudo cambiar el estado del repartidor");
         return;
       }
       setList((prev) =>
@@ -275,7 +434,7 @@ export default function DeliveryMenPage() {
         )
       );
     } catch {
-      alert("No se pudo cambiar la conexión");
+      alert("No se pudo cambiar el estado del repartidor");
     } finally {
       setConnectionUpdatingId(null);
     }
@@ -381,7 +540,7 @@ export default function DeliveryMenPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Repartidores</h1>
           <p className="text-sm text-gray-500 mt-1 max-w-xl">
-            Lista de personal de reparto. Haz clic en una tarjeta para editar. Si desconectas a un repartidor, no podrá conectarse desde DobbyGo hasta que lo vuelvas a conectar.
+            Lista de personal de reparto. Si suspendes a un repartidor, no podrá conectarse desde DobbyGo hasta que lo reactives.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link
@@ -448,7 +607,7 @@ export default function DeliveryMenPage() {
               <option value="ONLINE">En línea</option>
               <option value="OFFLINE">Desconectado</option>
               <option value="ON_DELIVERY">En reparto</option>
-              <option value={ADMIN_DISCONNECTED_FILTER}>Desconectado por el admin</option>
+              <option value={ADMIN_DISCONNECTED_FILTER}>Suspendido</option>
             </select>
           </label>
           <label className="flex items-center gap-2 text-sm text-gray-600">
@@ -481,152 +640,14 @@ export default function DeliveryMenPage() {
         <>
           <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
             {pageItems.map((d) => (
-              <article
+              <DeliveryManCard
                 key={d.id}
-                className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden hover:shadow-md transition-shadow"
-              >
-                <div className="relative h-44 bg-gray-100">
-                  {d.profilePhotoUrl ? (
-                    <img
-                      src={uploadsUrl(d.profilePhotoUrl)}
-                      alt={d.name}
-                      className="w-full h-full object-cover object-top"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-gray-400 text-sm">
-                      Sin foto
-                    </div>
-                  )}
-                  <span
-                    className={`absolute top-3 left-3 px-2.5 py-1 rounded-md text-xs font-semibold backdrop-blur-sm ${
-                      STATUS_BADGE[d.status] ?? STATUS_BADGE.OFFLINE
-                    }`}
-                  >
-                    {STATUS_LABELS[d.status] ?? d.status}
-                  </span>
-                  <div className="absolute top-3 right-3" ref={menuOpenId === d.id ? menuRef : undefined}>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setMenuOpenId(menuOpenId === d.id ? null : d.id);
-                      }}
-                      className="w-8 h-8 rounded-full bg-white/90 shadow border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-white"
-                      aria-label="Opciones"
-                    >
-                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden>
-                        <path d="M10 6a2 2 0 110-4 2 2 0 010 4zm0 4a2 2 0 110-4 2 2 0 010 4zm0 4a2 2 0 110-4 2 2 0 010 4z" />
-                      </svg>
-                    </button>
-                    {menuOpenId === d.id ? (
-                      <div className="absolute right-0 mt-1 w-44 bg-white rounded-lg shadow-lg border border-gray-100 py-1 z-10">
-                        <Link
-                          href={`/dashboard/repartidores/${d.id}/ganancias`}
-                          className="block w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                          onClick={() => setMenuOpenId(null)}
-                        >
-                          Reporte
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(d)}
-                          className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                        >
-                          {canWrite ? "Editar" : "Ver"}
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="px-4 pt-4 pb-3">
-                  <h2 className="font-semibold text-gray-900 truncate" title={d.name}>
-                    {d.name || "—"}
-                  </h2>
-                  <p className="text-sm text-gray-500 truncate mt-0.5" title={d.user?.email}>
-                    {d.user?.email ?? "—"}
-                  </p>
-                  <p className="text-sm text-gray-600 mt-2">
-                    Debe traer hoy:{" "}
-                    <span className="font-semibold text-gray-900">
-                      {d.cashToday?.expectedCash == null ? "Sin fondo" : formatMoney(d.cashToday.expectedCash)}
-                    </span>
-                  </p>
-                  {d.adminDisconnectedAt && (
-                    <p className="text-sm font-medium text-red-600 mt-2">
-                      {d.status === "OFFLINE"
-                        ? "Desconectado por el admin"
-                        : "Se desconectará al terminar su pedido"}
-                    </p>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-3 border-t border-gray-100 mx-4 py-3 gap-2 text-center">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wide text-gray-400 font-medium">Pedidos</p>
-                    <p className="text-lg font-bold text-gray-900 mt-0.5">{d.totalDeliveries}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wide text-gray-400 font-medium">Calificación</p>
-                    <p className="text-lg font-bold text-gray-900 mt-0.5 flex items-center justify-center gap-0.5">
-                      {d.rating != null ? (
-                        <>
-                          <StarIcon className="w-4 h-4 text-amber-400" />
-                          {d.rating.toFixed(1)}
-                        </>
-                      ) : (
-                        "—"
-                      )}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wide text-gray-400 font-medium">Entregas</p>
-                    <p className="text-lg font-bold text-gray-900 mt-0.5">
-                      {d.deliverySuccessRate != null ? `${d.deliverySuccessRate}%` : "—"}
-                    </p>
-                  </div>
-                </div>
-
-                <WriteOnly>
-                  <div className="px-4 pb-4">
-                    <button
-                      type="button"
-                      disabled={connectionUpdatingId === d.id}
-                      onClick={() => setConnection(d, d.adminDisconnectedAt != null)}
-                      className={`w-full rounded-lg border py-2 text-sm font-medium transition-colors disabled:opacity-50 ${
-                        d.adminDisconnectedAt
-                          ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                          : "border-red-200 text-red-600 hover:bg-red-50"
-                      }`}
-                    >
-                      {connectionUpdatingId === d.id
-                        ? "Guardando…"
-                        : d.adminDisconnectedAt
-                          ? "Volver a conectar"
-                          : "Desconectar"}
-                    </button>
-                  </div>
-                </WriteOnly>
-
-                <div className="grid grid-cols-2 border-t border-gray-100">
-                  <Link
-                    href={`/dashboard/repartidores/${d.id}/ganancias`}
-                    className="flex items-center justify-center gap-1 py-3 text-sm font-medium text-dobby-600 hover:bg-dobby-50 border-r border-gray-100 transition-colors"
-                  >
-                    Reporte
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => openEdit(d)}
-                    className="flex items-center justify-center gap-1 py-3 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors"
-                  >
-                    {canWrite ? "Editar" : "Ver"}
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                    </svg>
-                  </button>
-                </div>
-              </article>
+                driver={d}
+                canWrite={canWrite}
+                updating={connectionUpdatingId === d.id}
+                onEdit={() => openEdit(d)}
+                onToggleConnection={() => setConnection(d, d.adminDisconnectedAt != null)}
+              />
             ))}
           </div>
 
