@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, authHeaders } from "@/lib/api";
+import { DemoPhonesCard } from "@/components/dashboard/DemoPhonesCard";
 import { WriteOnly } from "@/components/dashboard/WriteOnly";
 import {
   calculateDeliveryFee,
   draftToSettings,
   roundMoney,
+  roundUpToHalfPeso,
   type DeliveryPricingBreakdown,
 } from "@/lib/deliveryPricingCalculator";
 
@@ -31,6 +33,7 @@ const CONFIG_KEYS = [
   "ZONE_C_FEE",
   "ZONE_D_FEE",
   "SERVICE_FEE_RATE",
+  "SERVICE_FEE_MAX",
   "COURIER_COMMISSION_RATE",
 ] as const;
 
@@ -273,15 +276,16 @@ function HelpModal({ open, onClose }: { open: boolean; onClose: () => void }) {
         <div className="text-sm text-gray-600 space-y-3">
           <p>
             Dobbi calcula el envío así: <strong>tarifa base + (km × precio/km) + recargo de zona + lluvia</strong>,
-            y luego aplica el <strong>multiplicador de demanda</strong>.
+            y luego aplica el <strong>multiplicador de demanda</strong>. El resultado sube al siguiente
+            $0.50 o peso completo: $30.29 queda en $30.50 y $27.67 en $28.
           </p>
           <p>
             Las zonas suman un extra fijo según la distancia. La lluvia es un monto fijo cuando está activa.
             El multiplicador (1.0–1.5) simula horas pico.
           </p>
           <p>
-            El <strong>service fee</strong> es un porcentaje del subtotal de productos. Solo el super admin
-            lo cambia aquí. El IVA de esa tarifa se configura en Impuestos.
+            El <strong>service fee</strong> es un porcentaje del subtotal de productos. También sube al
+            siguiente $0.50 y tiene un tope en pesos por pedido. Solo el super admin lo cambia aquí. El IVA de esa tarifa se configura en Impuestos.
           </p>
           <p className="text-gray-500">
             Los cambios aplican en la app al abrir o refrescar el carrito. No afectan pedidos ya creados.
@@ -331,6 +335,7 @@ export default function ConfiguracionPage() {
                 : r.value;
           });
         if (!d.SERVICE_FEE_RATE) d.SERVICE_FEE_RATE = "8";
+        if (!d.SERVICE_FEE_MAX) d.SERVICE_FEE_MAX = "25";
         if (!d.COURIER_COMMISSION_RATE) d.COURIER_COMMISSION_RATE = "15";
         setRowsByKey(byKey);
         setDraft(d);
@@ -354,6 +359,13 @@ export default function ConfiguracionPage() {
       settings
     );
   }, [settings]);
+
+  const serviceFeePct = numDraft(draft, "SERVICE_FEE_RATE", 8);
+  const serviceFeeMax = numDraft(draft, "SERVICE_FEE_MAX", 0);
+  const exampleServiceFee = (subtotal: number) => {
+    const fee = roundUpToHalfPeso((subtotal * serviceFeePct) / 100);
+    return serviceFeeMax > 0 ? Math.min(fee, serviceFeeMax) : fee;
+  };
 
   const exampleRain = useMemo(() => {
     const normal = 80;
@@ -380,9 +392,12 @@ export default function ConfiguracionPage() {
     [simDistance, simDemand, simRain, settings]
   );
 
-  const demandExtra = roundMoney(
-    simulatorBreakdown.finalDeliveryFee - simulatorBreakdown.deliverySubtotal
+  const simBeforeRounding = roundMoney(
+    simulatorBreakdown.deliverySubtotal * simulatorBreakdown.dynamicMultiplier
   );
+  const demandExtra = roundMoney(simBeforeRounding - simulatorBreakdown.deliverySubtotal);
+  const simRounding = roundMoney(simulatorBreakdown.finalDeliveryFee - simBeforeRounding);
+  const mainRounding = roundMoney(exampleMain.finalDeliveryFee - exampleMain.deliverySubtotal);
 
   async function saveAll() {
     setSaving(true);
@@ -391,12 +406,18 @@ export default function ConfiguracionPage() {
     try {
       const serviceFeePercent = Number.parseFloat(draft.SERVICE_FEE_RATE ?? "");
       const courierPercent = Number.parseFloat(draft.COURIER_COMMISSION_RATE ?? "");
+      const feeMax = Number.parseFloat(draft.SERVICE_FEE_MAX ?? "");
       if (
         !Number.isFinite(serviceFeePercent) ||
         serviceFeePercent < 0 ||
         serviceFeePercent > 100
       ) {
         setError("El service fee debe ser un porcentaje entre 0 y 100.");
+        setSaving(false);
+        return;
+      }
+      if (!Number.isFinite(feeMax) || feeMax < 0) {
+        setError("El tope del service fee debe ser un monto de 0 o más. Usa 0 para no poner tope.");
         setSaving(false);
         return;
       }
@@ -416,6 +437,9 @@ export default function ConfiguracionPage() {
       }));
       if (!rowsByKey.SERVICE_FEE_RATE) {
         items.push({ key: "SERVICE_FEE_RATE", value: serviceFeePercent / 100 });
+      }
+      if (!rowsByKey.SERVICE_FEE_MAX) {
+        items.push({ key: "SERVICE_FEE_MAX", value: feeMax });
       }
       if (!rowsByKey.COURIER_COMMISSION_RATE) {
         items.push({ key: "COURIER_COMMISSION_RATE", value: courierPercent / 100 });
@@ -546,16 +570,11 @@ export default function ConfiguracionPage() {
                 Ejemplo de cálculo
               </p>
               <BreakdownList
-                rows={[
-                  { label: "Productos", value: formatMoney(100) },
-                  {
-                    label: `Service fee (${numDraft(draft, "SERVICE_FEE_RATE", 8)}%)`,
-                    value: formatMoney(
-                      roundMoney((100 * numDraft(draft, "SERVICE_FEE_RATE", 8)) / 100)
-                    ),
-                    highlight: true,
-                  },
-                ]}
+                rows={[99, 250, 500].map((subtotal) => ({
+                  label: `Pedido de ${formatMoney(subtotal)}`,
+                  value: formatMoney(exampleServiceFee(subtotal)),
+                  highlight: serviceFeeMax > 0 && exampleServiceFee(subtotal) === serviceFeeMax,
+                }))}
               />
             </div>
           }
@@ -579,6 +598,25 @@ export default function ConfiguracionPage() {
                 }
               />
               <span className="text-sm text-gray-500">%</span>
+            </div>
+          </label>
+          <label className="block max-w-xs mt-5">
+            <span className="text-sm font-medium text-gray-700">Tope por pedido</span>
+            <p className="text-xs text-gray-500 mt-0.5 mb-2">
+              Lo más que se cobra de service fee, con IVA incluido. Usa 0 para no poner tope.
+            </p>
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-500">$</span>
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                className="flex-1 border border-gray-200 rounded-xl px-3 py-2.5 text-sm"
+                value={draft.SERVICE_FEE_MAX ?? ""}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, SERVICE_FEE_MAX: e.target.value }))
+                }
+              />
             </div>
           </label>
         </SectionCard>
@@ -776,9 +814,12 @@ export default function ConfiguracionPage() {
                   ...(exampleMain.zoneFee > 0
                     ? [{ label: "Zona", value: formatMoney(exampleMain.zoneFee) }]
                     : []),
+                  ...(mainRounding > 0
+                    ? [{ label: "Redondeo", value: `+${formatMoney(mainRounding)}` }]
+                    : []),
                   {
                     label: "Total estimado",
-                    value: formatMoney(exampleMain.deliverySubtotal),
+                    value: formatMoney(exampleMain.finalDeliveryFee),
                     highlight: true,
                   },
                 ]}
@@ -910,6 +951,9 @@ export default function ConfiguracionPage() {
                         },
                       ]
                     : []),
+                  ...(simRounding > 0
+                    ? [{ label: "Redondeo", value: `+${formatMoney(simRounding)}` }]
+                    : []),
                   {
                     label: "TOTAL ESTIMADO",
                     value: formatMoney(simulatorBreakdown.finalDeliveryFee),
@@ -978,6 +1022,8 @@ export default function ConfiguracionPage() {
           </button>
         </WriteOnly>
       </div>
+
+      <DemoPhonesCard />
     </div>
   );
 }

@@ -40,6 +40,7 @@ type Shop = {
   phone_secondary?: string | null;
   email?: string | null;
   membership?: string | null;
+  isDemo?: boolean;
   logoUrl: string | null;
   status: string;
   lat?: number | null;
@@ -691,6 +692,11 @@ function ShopCard({
         </h2>
         <p className="text-[11px] text-gray-500 truncate mt-0.5">
           {TYPE_LABELS[shop.type] ?? shop.type}
+          {shop.isDemo ? (
+            <span className="ml-1.5 inline-flex px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 text-[10px] font-semibold">
+              Demo
+            </span>
+          ) : null}
         </p>
         <p
           className="flex items-center gap-1 text-[11px] text-gray-500 mt-1 truncate"
@@ -815,6 +821,7 @@ export default function ShopsPage() {
     email: "",
     registeredAt: mexicoTodayInput(),
     membership: "ACTIVE",
+    isDemo: false,
     logoUrl: "",
     status: "AVAILABLE",
     lat: null as number | null,
@@ -839,6 +846,7 @@ export default function ShopsPage() {
     email: "",
     registeredAt: mexicoTodayInput(),
     membership: "ACTIVE",
+    isDemo: false,
     logoUrl: "",
     status: "AVAILABLE",
     lat: null as number | null,
@@ -967,6 +975,7 @@ export default function ShopsPage() {
         email: form.email.trim(),
         createdAt: form.registeredAt,
         membership: form.membership,
+        isDemo: form.isDemo,
         logoUrl: form.logoUrl || null,
         status: form.status,
         lat: form.lat,
@@ -1025,6 +1034,7 @@ export default function ShopsPage() {
       email: shop.email || "",
       registeredAt: isoToDateInput(shop.createdAt),
       membership: shop.membership === "INACTIVE" ? "INACTIVE" : "ACTIVE",
+      isDemo: shop.isDemo === true,
       logoUrl: shop.logoUrl || "",
       status:
         shop.status === "SLOW" || shop.status === "HIGH_DEMAND" || shop.status === "AVAILABLE"
@@ -1395,6 +1405,21 @@ export default function ShopsPage() {
                   <option value="INACTIVE">Inactiva</option>
                 </select>
               </div>
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.isDemo}
+                  onChange={(e) => setForm((f) => ({ ...f, isDemo: e.target.checked }))}
+                  className="mt-0.5 w-4 h-4 rounded border-gray-300 text-dobby-600"
+                />
+                <span>
+                  <span className="block text-sm text-gray-700">Tienda demo</span>
+                  <span className="block text-xs text-gray-500 mt-0.5">
+                    Solo la ven los celulares autorizados en Tarifas de envío. Sus pedidos nuevos no cuentan
+                    en ventas ni reportes, solo llegan a repartidores demo y se borran a los 7 días.
+                  </span>
+                </span>
+              </label>
               <div className="space-y-3">
                 {form.schedules.map((window, index) => (
                   <div

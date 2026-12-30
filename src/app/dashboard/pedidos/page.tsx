@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch, authHeaders, uploadsUrl } from "@/lib/api";
 import { ADMIN_ORDERS_CHANGED_EVENT } from "@/contexts/DashboardOrderAlertsContext";
@@ -302,6 +302,7 @@ export default function PedidosPage() {
   const [shopFilter, setShopFilter] = useState("");
   const [dateFrom, setDateFrom] = useState(initialRange.from);
   const [dateTo, setDateTo] = useState(initialRange.to);
+  const [showDemo, setShowDemo] = useState(false);
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -315,15 +316,28 @@ export default function PedidosPage() {
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingError, setTrackingError] = useState<string | null>(null);
 
+  const loadRequestId = useRef(0);
   const load = useCallback(() => {
     setLoading(true);
-    const q = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "";
-    apiFetch(`/api/admin/orders${q}`, { headers: authHeaders() })
+    // Al cambiar de filtro, una respuesta vieja no debe pisar a la nueva.
+    const requestId = ++loadRequestId.current;
+    const isCurrent = () => requestId === loadRequestId.current;
+    const params = new URLSearchParams();
+    if (statusFilter) params.set("status", statusFilter);
+    if (showDemo) params.set("demo", "1");
+    const q = params.toString();
+    apiFetch(`/api/admin/orders${q ? `?${q}` : ""}`, { headers: authHeaders() })
       .then((r) => r.json())
-      .then((data) => setOrders(Array.isArray(data) ? data : []))
-      .catch(() => setOrders([]))
-      .finally(() => setLoading(false));
-  }, [statusFilter]);
+      .then((data) => {
+        if (isCurrent()) setOrders(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (isCurrent()) setOrders([]);
+      })
+      .finally(() => {
+        if (isCurrent()) setLoading(false);
+      });
+  }, [statusFilter, showDemo]);
 
   useEffect(() => {
     load();
@@ -347,7 +361,7 @@ export default function PedidosPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [searchQuery, shopFilter, dateFrom, dateTo, statusFilter]);
+  }, [searchQuery, shopFilter, dateFrom, dateTo, statusFilter, showDemo]);
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -498,7 +512,7 @@ export default function PedidosPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `pedidos-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `pedidos-${showDemo ? "demo-" : ""}${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -584,10 +598,21 @@ export default function PedidosPage() {
             Pedidos
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Consulta y gestiona todos los pedidos de la plataforma.
+            {showDemo
+              ? "Pedidos demo: no cuentan en ventas ni reportes y se borran a los 7 días."
+              : "Consulta y gestiona todos los pedidos de la plataforma."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={showDemo}
+              onChange={(e) => setShowDemo(e.target.checked)}
+              className="w-4 h-4 rounded border-gray-300 text-dobby-600"
+            />
+            <span className="whitespace-nowrap">Ver demo</span>
+          </label>
           <label className="flex items-center gap-2 text-sm text-gray-600">
             <span className="whitespace-nowrap">Estado:</span>
             <select

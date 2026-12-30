@@ -36,6 +36,11 @@ export function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** Envío y tarifa de servicio: sube al siguiente .50 o peso completo: 30.29 → 30.50, 27.67 → 28. */
+export function roundUpToHalfPeso(value: number): number {
+  return Math.ceil(roundMoney(value) * 2) / 2;
+}
+
 export function zoneFee(distanceKm: number, config: DeliveryPricingSettings): number {
   if (distanceKm <= config.zoneAMaxKm) return 0;
   if (distanceKm <= config.zoneBMaxKm) return config.zoneBFee;
@@ -54,7 +59,7 @@ export function calculateDeliveryFee(
   const weather = input.isRaining ? config.weatherFee : 0;
   const subtotal = roundMoney(baseFee + distanceFee + zone + weather);
   const multiplier = Math.max(1, input.demandMultiplier);
-  const finalFee = roundMoney(subtotal * multiplier);
+  const finalFee = roundUpToHalfPeso(subtotal * multiplier);
   return {
     distanceKm: roundMoney(distanceKm),
     baseFee,

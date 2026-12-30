@@ -22,6 +22,8 @@ type DeliveryMan = {
   status: string;
   /** Con valor: el admin lo suspendió y no puede conectarse desde DobbyGo. */
   adminDisconnectedAt: string | null;
+  /** Solo recibe pedidos de tiendas demo. */
+  isDemo?: boolean;
   lastSeenAt: string | null;
   createdAt: string;
   totalDeliveries: number;
@@ -58,6 +60,7 @@ const defaultForm = {
   referenceName: "",
   referencePhone: "",
   referenceAddress: "",
+  isDemo: false,
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -156,6 +159,11 @@ function DeliveryManCard({
               <span className={`w-1.5 h-1.5 rounded-full ${pill.dot}`} aria-hidden />
               {label}
             </span>
+            {d.isDemo && (
+              <span className="inline-flex px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 text-xs font-medium">
+                Demo
+              </span>
+            )}
             {d.status === "OFFLINE" && (
               <span className="text-xs text-gray-500">{formatLastSeen(d.lastSeenAt)}</span>
             )}
@@ -338,6 +346,7 @@ export default function DeliveryMenPage() {
       referenceName: d.referenceName || "",
       referencePhone: d.referencePhone || "",
       referenceAddress: d.referenceAddress || "",
+      isDemo: d.isDemo === true,
     });
     setModal("edit");
   }
@@ -366,6 +375,7 @@ export default function DeliveryMenPage() {
           referenceName: form.referenceName || undefined,
           referencePhone: form.referencePhone || undefined,
           referenceAddress: form.referenceAddress || undefined,
+          isDemo: form.isDemo,
         }),
       });
       if (!res.ok) {
@@ -390,6 +400,7 @@ export default function DeliveryMenPage() {
           referenceName: form.referenceName || undefined,
           referencePhone: form.referencePhone || undefined,
           referenceAddress: form.referenceAddress || undefined,
+          isDemo: form.isDemo,
         }),
       });
       if (!res.ok) {
@@ -926,6 +937,21 @@ export default function DeliveryMenPage() {
                   </div>
                 </div>
               </div>
+
+              <label className="sm:col-span-2 border-t border-gray-100 pt-3 mt-1 flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.isDemo}
+                  onChange={(e) => setForm((f) => ({ ...f, isDemo: e.target.checked }))}
+                  className="mt-0.5 w-4 h-4 rounded border-gray-300 text-dobby-600"
+                />
+                <span>
+                  <span className="block text-sm font-medium text-gray-700">Repartidor demo</span>
+                  <span className="block text-xs text-gray-500 mt-0.5">
+                    Solo recibe pedidos de tiendas demo. No recibe pedidos reales.
+                  </span>
+                </span>
+              </label>
 
               </fieldset>
               <div className="sm:col-span-2 flex gap-2 pt-2">

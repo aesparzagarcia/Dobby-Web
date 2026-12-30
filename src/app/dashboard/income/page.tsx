@@ -297,7 +297,6 @@ function GlobalBreakdownCard({
       : Math.max(0, roundCents(serviceFeeGross - serviceFeeIva));
   const courierCommission = b.courierCommissions ?? 0;
   const ivaRate = b.ivaRatePercent ?? 16;
-  const feeRate = b.commissionRatePercent;
   const pagoTiendas = products;
   const pagoRepartidores = roundCents(Math.max(0, delivery - courierCommission));
   const totalCobrado = roundCents(products + delivery + serviceFeeGross);
@@ -370,7 +369,7 @@ function GlobalBreakdownCard({
             </li>
             <li className="flex items-center justify-between gap-2 text-violet-900/80">
               <span className="inline-flex items-center gap-1.5">
-                Service fee ({feeRate}%)
+                Service fee
                 <InfoTip text="Comisión de Dobbi sobre el subtotal de productos, cobrada al cliente. Incluye IVA." />
               </span>
               <span className="tabular-nums">{formatMoney(serviceFeeGross)}</span>
