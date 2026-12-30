@@ -22,7 +22,7 @@ type DeliveryMan = {
   status: string;
   /** Con valor: el admin lo suspendió y no puede conectarse desde DobbyGo. */
   adminDisconnectedAt: string | null;
-  /** Solo recibe pedidos de tiendas demo. */
+  /** Además de los pedidos reales, recibe los de tiendas demo. */
   isDemo?: boolean;
   lastSeenAt: string | null;
   createdAt: string;
@@ -948,7 +948,7 @@ export default function DeliveryMenPage() {
                 <span>
                   <span className="block text-sm font-medium text-gray-700">Repartidor demo</span>
                   <span className="block text-xs text-gray-500 mt-0.5">
-                    Solo recibe pedidos de tiendas demo. No recibe pedidos reales.
+                    Además de los pedidos reales, recibe los de tiendas demo. Las entregas demo no cuentan en sus ganancias ni en su efectivo.
                   </span>
                 </span>
               </label>
