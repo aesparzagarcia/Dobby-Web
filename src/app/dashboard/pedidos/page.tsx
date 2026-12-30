@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch, authHeaders, uploadsUrl } from "@/lib/api";
 import { ADMIN_ORDERS_CHANGED_EVENT } from "@/contexts/DashboardOrderAlertsContext";
+import { OrderActions } from "@/components/dashboard/OrderActions";
 import { orderShortCode } from "@/lib/orderShortCode";
 
 const OrderTrackingMap = dynamic(
@@ -64,8 +65,10 @@ type Order = {
   deliveryAddress: string | null;
   deliveryAddressLabel?: string | null;
   createdAt: string;
+  /** El repartidor ya trae los productos. */
+  pickedUp: boolean;
   shopId: string | null;
-  shop: { id: string; name: string } | null;
+  shop: { id: string; name: string; type?: string } | null;
   deliveryManId: string | null;
   deliveryMan: {
     id: string;
@@ -1166,6 +1169,8 @@ export default function PedidosPage() {
                   Ver mapa en vivo
                 </button>
               ) : null}
+
+              <OrderActions key={detailOrder.id} order={detailOrder} onChanged={load} />
             </div>
           </div>
         </div>

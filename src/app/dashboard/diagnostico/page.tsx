@@ -79,6 +79,7 @@ const CANCEL_LABELS: Record<string, string> = {
   SYSTEM: "Sistema: el comercio no aceptó en 5 min",
   SHOP_REJECT_PENDING: "El comercio lo rechazó",
   SHOP_CANCEL_AFTER_CONFIRM: "El comercio lo canceló ya aceptado",
+  ADMIN: "Dobbi, desde el panel",
   UNKNOWN: "Sin dato",
 };
 
