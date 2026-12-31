@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch, authHeaders } from "@/lib/api";
 import { DemoPhonesCard } from "@/components/dashboard/DemoPhonesCard";
+import { MinVersionCard } from "@/components/dashboard/MinVersionCard";
 import { WriteOnly } from "@/components/dashboard/WriteOnly";
 import {
   calculateDeliveryFee,
@@ -1023,6 +1024,7 @@ export default function ConfiguracionPage() {
         </WriteOnly>
       </div>
 
+      <MinVersionCard />
       <DemoPhonesCard />
     </div>
   );
