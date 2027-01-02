@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { useAdminAccess } from "@/contexts/AdminAccessContext";
 import { apiFetch, authHeaders } from "@/lib/api";
+import { confirmClientSuspension } from "@/lib/clientSuspension";
 
 type Client = {
   id: string;
@@ -17,6 +19,8 @@ type Client = {
   orderCount: number;
   totalSpent: number;
   lastOrderAt: string | null;
+  /** Con valor: el admin lo suspendió y no puede iniciar sesión. */
+  suspendedAt: string | null;
 };
 
 const PAGE_SIZE = 16;
@@ -50,6 +54,8 @@ export default function ClientesPage() {
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<"recent" | "name" | "orders" | "spent" | "xp">("recent");
   const [page, setPage] = useState(1);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const { canWrite } = useAdminAccess();
 
   function load() {
     setLoading(true);
@@ -61,6 +67,19 @@ export default function ClientesPage() {
   }
 
   useEffect(() => load(), []);
+
+  async function toggleSuspension(client: Client) {
+    setUpdatingId(client.id);
+    const suspendedAt = await confirmClientSuspension(
+      client.id,
+      displayName(client),
+      client.suspendedAt == null
+    );
+    if (suspendedAt !== undefined) {
+      setList((prev) => prev.map((c) => (c.id === client.id ? { ...c, suspendedAt } : c)));
+    }
+    setUpdatingId(null);
+  }
 
   useEffect(() => {
     setPage(1);
@@ -98,7 +117,8 @@ export default function ClientesPage() {
         <h1 className="text-2xl font-bold text-gray-900">Clientes</h1>
         <p className="text-sm text-gray-500 mt-1 max-w-2xl">
           Usuarios registrados en la app. Busca por nombre o ID y entra al detalle para ver contacto,
-          direcciones y pedidos.
+          direcciones y pedidos. Si suspendes a un cliente, no podrá iniciar sesión hasta que lo
+          reactives.
         </p>
       </div>
 
@@ -170,6 +190,7 @@ export default function ClientesPage() {
                     "Último pedido",
                     "Registro",
                     "Direcciones",
+                    ...(canWrite ? ["Acciones"] : []),
                   ].map((h) => (
                     <th
                       key={h}
@@ -191,6 +212,11 @@ export default function ClientesPage() {
                         <p className="text-sm font-medium text-gray-900 group-hover:text-dobby-700">
                           {displayName(client)}
                         </p>
+                        {client.suspendedAt ? (
+                          <span className="mt-1 inline-flex items-center px-2 py-0.5 rounded-md bg-red-50 text-red-700 text-xs font-medium">
+                            Suspendido
+                          </span>
+                        ) : null}
                         <p
                           className="text-xs text-gray-400 mt-0.5 font-mono truncate max-w-[160px]"
                           title={client.id}
@@ -229,6 +255,26 @@ export default function ClientesPage() {
                     <td className="px-4 py-3.5 text-sm text-gray-700 whitespace-nowrap">
                       {client.addressCount}
                     </td>
+                    {canWrite ? (
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <button
+                          type="button"
+                          disabled={updatingId != null}
+                          onClick={() => toggleSuspension(client)}
+                          className={`px-2.5 py-1.5 rounded-lg text-sm font-medium disabled:opacity-50 ${
+                            client.suspendedAt
+                              ? "text-emerald-700 hover:bg-emerald-50"
+                              : "text-red-600 hover:bg-red-50"
+                          }`}
+                        >
+                          {updatingId === client.id
+                            ? "Guardando…"
+                            : client.suspendedAt
+                              ? "Reactivar"
+                              : "Suspender"}
+                        </button>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

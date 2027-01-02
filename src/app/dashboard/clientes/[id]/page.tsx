@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { useAdminAccess } from "@/contexts/AdminAccessContext";
 import { apiFetch, authHeaders } from "@/lib/api";
+import { confirmClientSuspension } from "@/lib/clientSuspension";
 
 type AddressRow = {
   id: string;
@@ -63,6 +65,8 @@ type ClientDetail = {
   dobbyXp: number;
   orderStreakDays: number;
   lastOrderStreakDate: string | null;
+  /** Con valor: el admin lo suspendió y no puede iniciar sesión. */
+  suspendedAt: string | null;
   levelKey: string;
   levelName: string;
   addressCount: number;
@@ -135,6 +139,8 @@ export default function ClienteDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
+  const { canWrite } = useAdminAccess();
 
   const load = useCallback(() => {
     if (!id) return;
@@ -159,6 +165,19 @@ export default function ClienteDetailPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  async function toggleSuspension(client: ClientDetail) {
+    setUpdating(true);
+    const suspendedAt = await confirmClientSuspension(
+      client.id,
+      displayName(client),
+      client.suspendedAt == null
+    );
+    if (suspendedAt !== undefined) {
+      setData((prev) => (prev?.id === client.id ? { ...prev, suspendedAt } : prev));
+    }
+    setUpdating(false);
+  }
 
   return (
     <div className="p-6 lg:p-8 max-w-[1200px]">
@@ -191,9 +210,33 @@ export default function ClienteDetailPage() {
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-dobby-50 text-dobby-700 text-xs font-medium">
                   {data.levelName}
                 </span>
+                {data.suspendedAt ? (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-red-50 text-red-700 text-xs font-medium">
+                    Suspendido
+                  </span>
+                ) : null}
               </div>
               <p className="text-xs text-gray-400 mt-1 font-mono break-all">{data.id}</p>
+              {data.suspendedAt ? (
+                <p className="text-sm text-red-700 mt-2">
+                  No puede iniciar sesión desde el {formatDateTime(data.suspendedAt)}
+                </p>
+              ) : null}
             </div>
+            {canWrite ? (
+              <button
+                type="button"
+                disabled={updating}
+                onClick={() => toggleSuspension(data)}
+                className={`shrink-0 px-4 py-2 rounded-lg border bg-white text-sm font-medium disabled:opacity-50 ${
+                  data.suspendedAt
+                    ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                    : "border-red-200 text-red-600 hover:bg-red-50"
+                }`}
+              >
+                {updating ? "Guardando…" : data.suspendedAt ? "Reactivar cliente" : "Suspender cliente"}
+              </button>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
